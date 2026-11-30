@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ngopi di Jogja: cari coffee shop di Yogyakarta dan Bantul</title>
+  <meta name="description" content="Cari coffee shop di Yogyakarta dan Bantul sesuai kebutuhanmu, dari isi ulasan Google Maps.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%224%22 fill=%22%2317432f%22/%3E%3Crect x=%223%22 y=%223%22 width=%2226%22 height=%2226%22 rx=%222%22 fill=%22none%22 stroke=%22%23fbfbf7%22 stroke-width=%221.5%22/%3E%3Crect x=%2210%22 y=%2210%22 width=%2212%22 height=%2212%22 fill=%22%23f2c230%22/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;700;800&family=Public+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Noto+Sans+Javanese:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="kepala">
+    <div class="papan">
+      <div class="papan-isi">
+        <p class="papan-nama">Ngopi di Jogja</p>
+        <p class="papan-aksara" aria-hidden="true" lang="jv">ꦔꦺꦴꦥꦶꦢꦶꦗꦺꦴꦒ꧀ꦗ</p>
+        <p class="papan-ket" id="infoData">Memuat data…</p>
+      </div>
+    </div>
+
+    <form id="formCari" class="cari" role="search">
+      <label for="kueri" class="cari-label">Saya cari tempat ngopi yang</label>
+      <div class="cari-baris">
+        <input id="kueri" name="kueri" type="search" autocomplete="off" enterkeyhint="search"
+               placeholder="nyaman buat nugas" disabled>
+        <button type="submit" class="tombol-kuning" id="btnCari" disabled>Cari</button>
+      </div>
+      <p class="contoh" id="contoh">Misalnya:
+        <button type="button" data-q="nyaman buat nugas kerja colokan tenang">buat nugas</button>,
+        <button type="button" data-q="suasana sawah view alam adem">pemandangan sawah</button>,
+        <button type="button" data-q="murah cocok mahasiswa porsi banyak">ramah kantong mahasiswa</button>,
+        <button type="button" data-q="nongkrong malam live music teman">nongkrong malam</button>.
+      </p>
+      <p class="ke-metode"><a href="cara-kerja.html">Bagaimana hasilnya dihitung?</a></p>
+    </form>
+  </header>
+
+  <div class="bar-filter">
+    <button type="button" class="tombol-garis" id="btnFilter" aria-expanded="false" aria-controls="saring">Filter</button>
+  </div>
+  <section class="saring" id="saring" aria-label="Filter hasil">
+    <div class="saring-grup">
+      <span class="saring-judul" id="lblFasilitas">Fasilitas</span>
+      <div class="opsi" role="group" aria-labelledby="lblFasilitas">
+        <label class="kotak"><input type="checkbox" id="fWifi"><span>WiFi</span></label>
+        <label class="kotak"><input type="checkbox" id="fWfa"><span>Bisa kerja (WFA)</span></label>
+      </div>
+    </div>
+    <div class="saring-grup">
+      <span class="saring-judul" id="lblMenu">Menu</span>
+      <div class="opsi" id="fJenis" role="group" aria-labelledby="lblMenu"></div>
+    </div>
+    <div class="saring-grup">
+      <label class="saring-judul" for="fRating">Rating</label>
+      <select id="fRating">
+        <option value="0">semua</option>
+        <option value="4.5">4,5 ke atas</option>
+        <option value="4.7">4,7 ke atas</option>
+        <option value="4.9">4,9 ke atas</option>
+      </select>
+    </div>
+    <div class="saring-grup">
+      <span class="saring-judul">Lokasi</span>
+      <div class="opsi">
+        <button type="button" class="tombol-garis" id="btnLokasi">Pakai lokasi saya</button>
+        <label id="wrapRadius" hidden><span class="sr">Jarak maksimal</span>
+          <select id="fRadius">
+            <option value="0">jarak berapa pun</option>
+            <option value="2">dalam 2 km</option>
+            <option value="5">dalam 5 km</option>
+            <option value="10">dalam 10 km</option>
+          </select>
+        </label>
+        <label id="wrapUrut" hidden><span class="sr">Urutan</span>
+          <select id="fUrut">
+            <option value="cocok">paling cocok dulu</option>
+            <option value="jarak">terdekat dulu</option>
+          </select>
+        </label>
+      </div>
+    </div>
+    <div class="saring-grup saring-aksi">
+      <button type="button" class="tautan" id="btnResetFilter" disabled>Hapus filter</button>
+    </div>
+    <p class="pesan-lokasi" id="pesanLokasi" aria-live="polite"></p>
+  </section>
+
+  <main class="tata">
+    <section class="hasil" aria-labelledby="judulHasil" aria-busy="true">
+      <h1 id="judulHasil">Memuat coffee shop…</h1>
+      <p class="penjelasan" id="penjelasan"></p>
+      <div class="filter-aktif" id="filterAktif" aria-label="Filter yang aktif" hidden></div>
+      <div class="bar-nilai" id="barNilai" role="status" hidden>
+        <span id="teksBarNilai"></span>
+        <button type="button" class="tombol" id="btnPerbarui">Perbarui hasil</button>
+      </div>
+      <ol class="daftar" id="daftar">
+        <li class="memuat" aria-hidden="true"></li><li class="memuat" aria-hidden="true"></li><li class="memuat" aria-hidden="true"></li>
+      </ol>
+      <nav class="halaman" id="halaman" aria-label="Halaman hasil"></nav>
+    </section>
+
+    <aside class="samping">
+      <div class="peta-bungkus" id="petaBungkus">
+        <div id="peta" class="peta" role="region" aria-label="Peta hasil di halaman ini"></div>
+        <p class="peta-ket" id="petaKet">Nomor di peta sama dengan nomor di daftar.</p>
+      </div>
+
+      <section class="selera" aria-labelledby="judulSelera">
+        <h2 id="judulSelera">Cafe favoritmu</h2>
+        <p class="kecil">Tambahkan coffee shop yang kamu suka. Tanpa kalimat pencarian, daftar akan berisi cafe yang mirip dengan favoritmu.</p>
+        <div class="tambah">
+          <label class="sr" for="cariFav">Cari nama coffee shop</label>
+          <input id="cariFav" type="text" autocomplete="off" placeholder="Ketik nama coffee shop" disabled
+                 role="combobox" aria-controls="saranFav" aria-expanded="false" aria-autocomplete="list">
+          <ul class="saran" id="saranFav" role="listbox"></ul>
+          <p class="kecil saran-kosong" id="saranKosong" hidden>Tidak ada coffee shop dengan nama itu.</p>
+        </div>
+        <ul class="favorit" id="daftarFav"></ul>
+        <div class="petunjuk-fav" id="petunjukFav" hidden>
+          <p class="kecil">Daftar sedang menampilkan hasil pencarian. Hapus kalimat pencarian untuk melihat rekomendasi dari favoritmu.</p>
+          <button type="button" class="tombol garis" id="btnLihatFav">Lihat rekomendasi dari favoritku</button>
+        </div>
+        <p class="status-simpan" id="statusSimpan" role="status" aria-live="polite"></p>
+
+        <div class="penilaian" id="panelNilai" hidden>
+          <h3>Penilaianmu</h3>
+          <p class="kecil" id="ringkasNilai"></p>
+          <button type="button" class="tautan" id="btnHapusNilai">Hapus semua penilaian</button>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+    <footer class="kaki">
+    <div class="kaki-isi">
+      <div class="kaki-merek">
+        <p class="kaki-nama">Ngopi di Jogja</p>
+        <p class="kaki-ket">Cari coffee shop di Yogyakarta dan Bantul dari isi ulasan Google Maps.</p>
+      </div>
+      <nav class="kaki-tautan" aria-label="Tautan bawah">
+        <a href="index.html">Cari coffee shop</a>
+        <a href="cara-kerja.html">Cara kerja dan hasil evaluasi</a>
+      </nav>
+    </div>
+    <div class="kaki-bawah">
+      <p>Data dari ulasan publik Google Maps. Identitas pengulas tidak disimpan di situs ini.</p>
+      <p>Peta © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">kontributor OpenStreetMap</a></p>
+    </div>
+  </footer>
+
+  <template id="tplBaris">
+    <li class="baris">
+      <span class="nomor" aria-hidden="true"></span>
+      <div class="badan">
+        <button type="button" class="judul-cafe" aria-expanded="false"></button>
+        <p class="sub"></p>
+        <p class="alasan"></p>
+        <div class="rinci" hidden></div>
+      </div>
+      <div class="angka">
+        <span class="bintang"></span>
+        <span class="ulasan"></span>
+        <div class="nilai" role="group">
+          <button type="button" class="btn-nilai" data-v="1" aria-pressed="false">Cocok</button>
+          <button type="button" class="btn-nilai" data-v="-1" aria-pressed="false">Tidak</button>
+        </div>
+      </div>
+    </li>
+  </template>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="data/cafe.js"></script>
+  <script src="js/rekom.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
