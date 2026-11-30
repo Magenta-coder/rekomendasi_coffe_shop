@@ -35,6 +35,11 @@
         <button type="button" data-q="murah cocok mahasiswa porsi banyak">ramah kantong mahasiswa</button>,
         <button type="button" data-q="nongkrong malam live music teman">nongkrong malam</button>.
       </p>
+      <ol class="langkah" id="langkah" aria-label="Langkah memakai situs">
+        <li data-l="1"><span class="langkah-no">1</span>Tulis seleramu</li>
+        <li data-l="2"><span class="langkah-no">2</span>Nilai hasilnya: Cocok atau Tidak</li>
+        <li data-l="3"><span class="langkah-no">3</span>Lihat rekomendasi dari penilaianmu</li>
+      </ol>
       <p class="ke-metode"><a href="cara-kerja.html">Bagaimana hasilnya dihitung?</a></p>
     </form>
   </header>
@@ -91,12 +96,17 @@
 
   <main class="tata">
     <section class="hasil" aria-labelledby="judulHasil" aria-busy="true">
+      <div class="tab" role="tablist" aria-label="Jenis daftar">
+        <button type="button" role="tab" id="tabCB" aria-selected="true" aria-controls="daftar">Sesuai seleramu</button>
+        <button type="button" role="tab" id="tabCF" aria-selected="false" aria-controls="daftar" aria-describedby="ketTabCF" disabled>Dari penilaianmu</button>
+      </div>
+      <p class="ket-tab" id="ketTabCF">Nilai minimal satu cafe sebagai Cocok untuk membuka daftar ini.</p>
       <h1 id="judulHasil">Memuat coffee shop…</h1>
       <p class="penjelasan" id="penjelasan"></p>
       <div class="filter-aktif" id="filterAktif" aria-label="Filter yang aktif" hidden></div>
       <div class="bar-nilai" id="barNilai" role="status" hidden>
         <span id="teksBarNilai"></span>
-        <button type="button" class="tombol" id="btnPerbarui">Perbarui hasil</button>
+        <button type="button" class="tombol" id="btnPerbarui">Lihat rekomendasi</button>
       </div>
       <ol class="daftar" id="daftar">
         <li class="memuat" aria-hidden="true"></li><li class="memuat" aria-hidden="true"></li><li class="memuat" aria-hidden="true"></li>
@@ -111,32 +121,31 @@
       </div>
 
       <section class="selera" aria-labelledby="judulSelera">
-        <h2 id="judulSelera">Cafe favoritmu</h2>
-        <p class="kecil">Tambahkan coffee shop yang kamu suka. Tanpa kalimat pencarian, daftar akan berisi cafe yang mirip dengan favoritmu.</p>
+        <h2 id="judulSelera">Penilaianmu</h2>
+        <p class="kecil">Cafe yang kamu nilai <b>Cocok</b> dipakai untuk mencari orang lain yang menyukai cafe yang sama, lalu cafe lain yang mereka sukai. Cafe yang kamu nilai <b>Tidak</b> disembunyikan.</p>
         <div class="tambah">
-          <label class="sr" for="cariFav">Cari nama coffee shop</label>
+          <label class="label-tambah" for="cariFav">Sudah punya cafe langganan? Tambahkan sebagai Cocok</label>
           <input id="cariFav" type="text" autocomplete="off" placeholder="Ketik nama coffee shop" disabled
                  role="combobox" aria-controls="saranFav" aria-expanded="false" aria-autocomplete="list">
           <ul class="saran" id="saranFav" role="listbox"></ul>
           <p class="kecil saran-kosong" id="saranKosong" hidden>Tidak ada coffee shop dengan nama itu.</p>
         </div>
-        <ul class="favorit" id="daftarFav"></ul>
-        <div class="petunjuk-fav" id="petunjukFav" hidden>
-          <p class="kecil">Daftar sedang menampilkan hasil pencarian. Hapus kalimat pencarian untuk melihat rekomendasi dari favoritmu.</p>
-          <button type="button" class="tombol garis" id="btnLihatFav">Lihat rekomendasi dari favoritku</button>
+        <p class="kecil kosong-nilai" id="kosongNilai">Belum ada penilaian. Tekan <b>Cocok</b> atau <b>Tidak</b> di daftar.</p>
+        <div class="grup-nilai" id="grupCocok" hidden>
+          <h3>Cocok <span id="jmlCocok"></span></h3>
+          <ul class="favorit" id="daftarCocok"></ul>
+        </div>
+        <div class="grup-nilai" id="grupTidak" hidden>
+          <h3>Tidak <span id="jmlTidak"></span></h3>
+          <ul class="favorit" id="daftarTidak"></ul>
         </div>
         <p class="status-simpan" id="statusSimpan" role="status" aria-live="polite"></p>
-
-        <div class="penilaian" id="panelNilai" hidden>
-          <h3>Penilaianmu</h3>
-          <p class="kecil" id="ringkasNilai"></p>
-          <button type="button" class="tautan" id="btnHapusNilai">Hapus semua penilaian</button>
-        </div>
+        <button type="button" class="tautan" id="btnHapusNilai" hidden>Hapus semua penilaian</button>
       </section>
     </aside>
   </main>
 
-    <footer class="kaki">
+  <footer class="kaki">
     <div class="kaki-isi">
       <div class="kaki-merek">
         <p class="kaki-nama">Ngopi di Jogja</p>

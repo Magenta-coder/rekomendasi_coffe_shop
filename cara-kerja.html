@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Cara kerja Ngopi di Jogja: model dan evaluasi</title>
-  <meta name="description" content="Penjelasan sederhana model rekomendasi, model pencarian, dan metrik evaluasi Ngopi di Jogja.">
+  <meta name="description" content="Penjelasan sederhana alur rekomendasi Ngopi di Jogja: Content-Based Filtering, penilaian Cocok/Tidak, dan Collaborative Filtering, beserta hasil evaluasinya.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%224%22 fill=%22%2317432f%22/%3E%3Crect x=%223%22 y=%223%22 width=%2226%22 height=%2226%22 rx=%222%22 fill=%22none%22 stroke=%22%23fbfbf7%22 stroke-width=%221.5%22/%3E%3Crect x=%2210%22 y=%2210%22 width=%2212%22 height=%2212%22 fill=%22%23f2c230%22/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -20,15 +20,15 @@
   <main class="metode" id="metode">
     <div class="metode-kepala">
       <h1>Bagaimana hasilnya dihitung</h1>
-      <p>Halaman ini menjelaskan cara situs memilih dan mengurutkan coffee shop, serta cara kami mengujinya. Semua model dan metrik berasal dari materi kuliah sistem rekomendasi dan temu kembali informasi. Angka di halaman ini adalah hasil pengujian sungguhan pada 287 coffee shop dan 14.721 ulasan Google Maps.</p>
+      <p>Halaman ini menjelaskan cara situs memilih dan mengurutkan coffee shop, serta cara kami mengujinya. Semua metode dan metrik berasal dari materi kuliah sistem rekomendasi dan temu kembali informasi. Angka di halaman ini adalah hasil pengujian sungguhan pada 287 coffee shop dan 14.721 ulasan Google Maps.</p>
     </div>
 
     <nav class="daftar-isi" aria-label="Daftar isi">
       <a href="#singkat">Singkatnya</a>
       <a href="#istilah">Istilah dasar</a>
-      <a href="#pencarian">Pencarian kalimat</a>
-      <a href="#rekomendasi">Rekomendasi dari favorit</a>
-      <a href="#penilaian">Tombol Cocok / Tidak</a>
+      <a href="#tahap1">Tahap 1: seleramu</a>
+      <a href="#tahap2">Tahap 2: Cocok / Tidak</a>
+      <a href="#tahap3">Tahap 3: dari penilaianmu</a>
       <a href="#menguji">Cara menguji</a>
       <a href="#metrik">Metrik</a>
       <a href="#hasil">Hasil</a>
@@ -37,80 +37,80 @@
     <section id="singkat">
       <h2 class="metode-sub">Singkatnya</h2>
       <ol class="singkat">
-        <li><b>Kalau kamu menulis kalimat</b>, situs mencari coffee shop yang ulasannya paling sering memakai kata-katamu.</li>
-        <li><b>Kalau kamu menyimpan cafe favorit</b>, situs mencari coffee shop yang mirip dengannya dan yang sering didatangi oleh orang yang sama.</li>
-        <li><b>Kalau kamu menekan Cocok atau Tidak</b>, pencarian serupa berikutnya ikut menyesuaikan.</li>
+        <li><b>Tahap 1, kamu menulis seleramu.</b> Kamu belum punya riwayat, jadi situs mencari coffee shop yang <i>isi ulasannya</i> paling mirip dengan kalimatmu. Cara ini disebut <i>Content-Based Filtering</i>.</li>
+        <li><b>Tahap 2, kamu menilai hasilnya.</b> Tekan <b>Cocok</b> atau <b>Tidak</b> pada setiap coffee shop.</li>
+        <li><b>Tahap 3, situs belajar dari orang lain.</b> Situs mencari orang yang juga menyukai coffee shop yang kamu nilai Cocok, lalu menyarankan coffee shop lain yang mereka sukai. Cara ini disebut <i>Collaborative Filtering</i>.</li>
       </ol>
     </section>
 
     <section id="istilah">
       <h2 class="metode-sub">Istilah dasar</h2>
       <dl class="kamus">
-        <div><dt>Skor</dt><dd>Angka yang diberikan model untuk setiap coffee shop. Daftar diurutkan dari skor terbesar.</dd></div>
-        <div><dt>Relevan</dt><dd>Coffee shop yang memang tepat untuk orang atau kalimat tertentu. Saat pengujian, kita tahu jawaban yang relevan, lalu memeriksa apakah model menaruhnya di urutan atas.</dd></div>
+        <div><dt>Skor</dt><dd>Angka yang diberikan metode untuk setiap coffee shop. Daftar diurutkan dari skor terbesar.</dd></div>
+        <div><dt>Relevan</dt><dd>Coffee shop yang memang tepat untuk orang atau kalimat tertentu. Saat pengujian, kita sudah tahu jawaban yang relevan, lalu memeriksa apakah metode menaruhnya di urutan atas.</dd></div>
         <div><dt>Top-10</dt><dd>Sepuluh hasil teratas, sama dengan satu halaman daftar di situs ini.</dd></div>
       </dl>
     </section>
 
-    <section id="pencarian">
-      <h2 class="metode-sub">Pencarian kalimat</h2>
-      <p class="metode-ket">Setiap coffee shop dianggap sebagai satu "buku" berisi semua ulasannya. Kalimatmu dibersihkan dulu: huruf kecil, kata tidak baku dibakukan ("gk" menjadi "tidak"), dan kata umum seperti "yang" atau "dan" dibuang. Empat cara mencocokkan dibandingkan:</p>
+    <section id="tahap1">
+      <h2 class="metode-sub">Tahap 1 · Content-Based Filtering</h2>
+      <p class="metode-ket">Dipakai di daftar <b>Sesuai seleramu</b>. Metodenya <b>TF-IDF + cosine similarity</b>, persis seperti langkah di materi Content-Based Filtering.</p>
       <dl class="kamus">
-        <div><dt>VSM tf-idf (lnc.ltn)</dt><dd>Kalimat dan ulasan diubah menjadi daftar bobot kata. Kata yang jarang ada di coffee shop lain, misalnya "sawah", diberi bobot lebih besar daripada kata yang ada di mana-mana, misalnya "enak". Skor dihitung dari kata yang muncul di keduanya.</dd></div>
-        <div><dt>QL add-one <span class="dipakai">dipakai situs</span></dt><dd><i>Query Likelihood</i>. Pertanyaannya: seberapa mungkin ulasan sebuah coffee shop memuat kata-kata kalimatmu? Coffee shop yang ulasannya sering memakai kata-kata itu, dibandingkan panjang ulasannya, mendapat skor tinggi. Setiap kata diberi tambahan hitungan 1 (<i>add-one</i>), supaya satu kata yang tidak muncul tidak langsung membuat skor nol.<span class="contoh-hitung">Contoh: untuk "view sawah adem", ulasan Savasana memuat "sawah" 16 kali, "adem" 5 kali, dan "view" 3 kali, jadi ia ada di urutan atas.</span></dd></div>
-        <div><dt>QL Jelinek-Mercer</dt><dd>Cara yang sama, tetapi peluang kata di satu coffee shop dicampur dengan peluang kata itu di semua coffee shop. Takaran campurannya disebut λ (lambda), antara 0 dan 1.</dd></div>
-        <div><dt>QL + prior</dt><dd>Seperti Jelinek-Mercer, ditambah sedikit nilai rating coffee shop.</dd></div>
+        <div><dt>Profil coffee shop</dt><dd>Semua ulasan sebuah coffee shop digabung, dibersihkan (huruf kecil, kata tidak baku dibakukan, kata umum seperti "yang" dibuang), lalu diubah menjadi daftar bobot kata.</dd></div>
+        <div><dt>TF-IDF</dt><dd>Bobot sebuah kata = seberapa sering kata itu muncul di ulasan coffee shop tersebut (TF) × seberapa jarang kata itu ada di coffee shop lain (IDF). Kata khas seperti "sawah" mendapat bobot besar. Kata yang ada di hampir semua coffee shop, seperti "kopi" dan "enak", dibuang karena tidak membedakan.<span class="contoh-hitung">Contoh nilai IDF: "sawah" 3,14 dan "view" 3,11 (jarang, jadi khas), sedangkan "tempat" hanya 1,23 (umum).</span></dd></div>
+        <div><dt>Profil seleramu</dt><dd>Kalimatmu diubah menjadi daftar bobot kata dengan cara yang sama.</dd></div>
+        <div><dt>Cosine similarity</dt><dd>Mengukur seberapa searah dua daftar bobot kata, dari 0 (tidak ada kata yang sama) sampai 1 (sama persis). Coffee shop dengan cosine terbesar ditaruh paling atas.<span class="contoh-hitung">Contoh: untuk "view sawah adem", Savasana mendapat 0,281, Dippo 0,229, dan Passion Coffee 0,228.</span></dd></div>
       </dl>
+      <p class="kecil">Kenapa metode ini: (1) setiap coffee shop punya puluhan ulasan, jadi kontennya kaya; (2) tidak butuh riwayat, jadi langsung bisa dipakai pengunjung baru; (3) mudah dijelaskan, karena kita bisa menunjukkan kata yang membuat sebuah coffee shop cocok. Kata-kata itu yang muncul di bawah nama coffee shop.</p>
     </section>
 
-    <section id="rekomendasi">
-      <h2 class="metode-sub">Rekomendasi dari cafe favorit</h2>
-      <p class="metode-ket">Dipakai saat kamu menyimpan cafe favorit dan kolom pencarian kosong. Tujuh cara dibandingkan; situs ini memakai Hybrid-web.</p>
+    <section id="tahap2">
+      <h2 class="metode-sub">Tahap 2 · Tombol Cocok / Tidak</h2>
       <dl class="kamus">
-        <div><dt>Popularitas</dt><dd>Coffee shop yang paling banyak diulas ditaruh di atas, sama untuk semua orang. Ini pembanding paling sederhana: model lain seharusnya lebih baik.</dd></div>
-        <div><dt>Content-Based</dt><dd>Melihat <i>isi</i> coffee shop: kata-kata di ulasannya, menu, WiFi/WFA, dan lokasinya. Coffee shop yang paling mirip dengan favoritmu ditaruh di atas.<span class="contoh-hitung">Contoh: nGanu Kopi mirip dengan Savasana karena isi ulasannya serupa dan jaraknya hanya 0,9 km.</span></dd></div>
-        <div><dt>User-KNN</dt><dd>Mencari orang lain yang pernah mengulas coffee shop yang sama denganmu, lalu menyarankan coffee shop lain yang mereka datangi.</dd></div>
-        <div><dt>Item-KNN</dt><dd>Dua coffee shop dianggap mirip kalau sering diulas oleh orang yang sama.<span class="contoh-hitung">Contoh: 3 orang yang mengulas Savasana juga mengulas Cari Nagari, jadi keduanya dianggap dekat.</span></dd></div>
-        <div><dt>BPR-MF</dt><dd>Komputer mempelajari "kode selera" tersembunyi untuk setiap orang dan setiap coffee shop. Latihannya sederhana: coffee shop yang pernah didatangi seseorang harus mendapat skor lebih tinggi daripada yang belum.</dd></div>
-        <div><dt>Graph RWR</dt><dd><i>Random Walk with Restart</i>. Bayangkan berjalan acak: dari favoritmu ke orang yang mengulasnya, ke coffee shop lain yang ia ulas, ke pengulasnya lagi, dan seterusnya, sesekali kembali ke titik awal. Coffee shop yang paling sering dilewati dianggap paling dekat dengan seleramu.</dd></div>
-        <div><dt>Hybrid <span class="dipakai">dipakai situs</span></dt><dd>Menggabungkan skor beberapa model. Hybrid (lengkap) memakai semua model. Hybrid-web, yang dipakai situs ini, memakai <span id="bobotWeb">Graph RWR, Content-Based, dan Item-KNN</span>, karena ketiganya bisa dihitung hanya dari cafe favoritmu tanpa riwayat ulasan.</dd></div>
+        <div><dt>Cocok</dt><dd>Coffee shop ini menjadi riwayat sukamu dan dipakai di Tahap 3. Kamu juga bisa langsung menambahkan coffee shop langgananmu lewat kolom di samping daftar.</dd></div>
+        <div><dt>Tidak</dt><dd>Coffee shop ini disembunyikan dari semua daftar berikutnya.</dd></div>
       </dl>
+      <p class="kecil">Penilaian hanya disimpan di browser yang kamu pakai, tidak dikirim ke mana pun.</p>
     </section>
 
-    <section id="penilaian">
-      <h2 class="metode-sub">Tombol Cocok / Tidak</h2>
-      <p class="metode-ket">Cara ini disebut <i>relevance feedback</i>.</p>
+    <section id="tahap3">
+      <h2 class="metode-sub">Tahap 3 · Collaborative Filtering</h2>
+      <p class="metode-ket">Dipakai di daftar <b>Dari penilaianmu</b>. Ini <i>memory-based</i> collaborative filtering: situs langsung memakai data suka semua pengulas, tanpa melatih model. Dua cara dicoba, lalu yang terbaik dipakai.</p>
       <dl class="kamus">
-        <div><dt>Cocok</dt><dd>Kata-kata khas dari ulasan coffee shop yang kamu nilai cocok ditambahkan ke kalimatmu, untuk pencarian yang sama atau mirip berikutnya. Cara ini bernama RM3.<span class="contoh-hitung">Contoh: setelah menilai cocok pada pencarian "view sawah adem", kata "pemandangan", "tenang", "semilir", dan "angin" ikut dicari.</span></dd></div>
-        <div><dt>Tidak</dt><dd>Coffee shop itu disembunyikan dari pencarian yang serupa.</dd></div>
-        <div><dt>Tanpa kalimat</dt><dd>Coffee shop yang kamu nilai cocok ikut menjadi dasar rekomendasi, seperti cafe favorit, dengan bobot setengahnya.</dd></div>
+        <div data-cf="user"><dt>User-KNN (user-based)</dt><dd>
+          <ol class="langkah-cf">
+            <li>Cari pengulas lain yang juga menyukai coffee shop yang kamu nilai Cocok. Kemiripan dihitung dengan cosine similarity, lalu diambil beberapa orang yang paling mirip (tetangga, <i>k</i> = <span id="nilaiK">20</span>).</li>
+            <li>Kumpulkan coffee shop lain yang disukai para tetangga itu.</li>
+            <li>Coffee shop yang disukai paling banyak tetangga, terutama tetangga yang paling mirip, ditaruh paling atas.</li>
+          </ol>
+          <span class="contoh-hitung">Contoh: dari 22 pengulas yang menyukai Savasana, 3 orang juga menyukai Cari Nagari, jadi Cari Nagari naik ke atas untuk pengunjung yang menilai Savasana Cocok.</span></dd></div>
+        <div data-cf="item"><dt>Item-KNN (item-based)</dt><dd>Dua coffee shop dianggap mirip kalau sering disukai oleh orang yang sama. Skor sebuah coffee shop = jumlah kemiripannya dengan semua coffee shop yang kamu nilai Cocok.</dd></div>
       </dl>
-      <p class="kecil">Penilaian dan favorit hanya disimpan di browser yang kamu pakai, tidak dikirim ke mana pun.</p>
+      <p class="kecil" id="ketCF">Disukai di sini berarti diberi rating 4 atau 5. Kalau dua coffee shop punya skor yang sama, yang lebih banyak disukai ditaruh di atas.</p>
     </section>
 
     <section id="menguji">
       <h2 class="metode-sub">Cara menguji</h2>
       <div class="uji">
-        <p><b>Rekomendasi.</b> Kami memakai pengulas yang punya minimal 2 ulasan. Untuk setiap orang, sebagian ulasannya disembunyikan, lalu model diminta menebak coffee shop yang ia kunjungi berdasarkan ulasan lainnya. Coffee shop yang disembunyikan dan diberi rating 4 ke atas dianggap <b>relevan</b>. Pengujian diulang 5 kali dengan pembagian acak yang berbeda, lalu hasilnya dirata-rata.</p>
-        <p><b>Pencarian.</b> Kami memakai 8 kalimat uji, misalnya "wifi kencang", "teh tea", dan "dessert kue cake manis". Coffee shop yang <b>relevan</b> adalah yang tercatat punya WiFi, menjual teh, dan seterusnya. Saat diuji, model pencarian hanya membaca ulasan, tidak membaca catatan itu, jadi tidak bisa "mencontek".</p>
-        <p><b>Tombol Cocok / Tidak.</b> Kami mensimulasikan orang yang menilai 5 hasil teratas, lalu mengukur hasil baru hanya pada coffee shop yang belum dinilai, supaya kenaikan nilai tidak datang dari coffee shop yang sudah ia tandai.</p>
+        <p><b>Tahap 1.</b> Kami memakai 8 kalimat uji, misalnya "wifi kencang", "teh tea", dan "dessert kue cake manis". Coffee shop yang <b>relevan</b> adalah yang tercatat punya WiFi, menjual teh, dan seterusnya. Saat diuji, profil coffee shop hanya dibuat dari ulasan, tidak dari catatan itu, jadi metode tidak bisa "mencontek".</p>
+        <p><b>Tahap 3.</b> Kami memakai pengulas yang punya minimal 2 ulasan. Sebagian ulasan setiap orang disembunyikan; sisanya dianggap sebagai penilaiannya (rating 4 ke atas = Cocok, di bawah 4 = Tidak). Metode lalu diminta menebak coffee shop yang disembunyikan dan disukai orang itu. Diulang 5 kali dengan pembagian acak berbeda, lalu dirata-rata. Pengaturan seperti jumlah tetangga dipilih dari kelompok pengulas lain, supaya tidak "mencontek" data uji.</p>
+        <p><b>Simulasi alur lengkap.</b> Untuk setiap kalimat uji: Tahap 1 menampilkan 10 coffee shop, "pengunjung" menilai yang relevan Cocok dan sisanya Tidak, lalu Tahap 3 membuat daftar baru. Daftar baru hanya dinilai pada coffee shop yang belum dinilai.</p>
       </div>
     </section>
 
     <section id="metrik">
       <h2 class="metode-sub">Metrik evaluasi</h2>
-      <p class="metode-ket">Semua metrik berasal dari materi kuliah: Lecture 5 Evaluation, slide RAG, dan slide Language Model. Nilainya antara 0 dan 1, dan makin besar makin baik, kecuali perplexity.</p>
+      <p class="metode-ket">Semua metrik berasal dari materi kuliah: Lecture 5 Evaluation dan slide evaluasi retriever RAG. Nilainya antara 0 dan 1, dan makin besar makin baik.</p>
       <dl class="kamus">
         <div><dt>Precision@10</dt><dd>Dari 10 hasil teratas, berapa bagian yang relevan?<span class="contoh-hitung">Contoh: 2 relevan dari 10 hasil → 2 / 10 = 0,2</span></dd></div>
         <div><dt>Recall@10</dt><dd>Dari semua coffee shop yang relevan, berapa bagian yang masuk 10 teratas?<span class="contoh-hitung">Contoh: ada 4 yang relevan, 2 masuk 10 teratas → 2 / 4 = 0,5</span></dd></div>
-        <div><dt>F1@10</dt><dd>Precision dan recall digabung jadi satu angka, supaya model tidak bisa terlihat bagus dengan hanya mengejar salah satunya.<span class="contoh-hitung">Contoh: 2 × 0,2 × 0,5 / (0,2 + 0,5) = 0,29</span></dd></div>
+        <div><dt>F1@10</dt><dd>Precision dan recall digabung jadi satu angka, supaya metode tidak bisa terlihat bagus dengan hanya mengejar salah satunya.<span class="contoh-hitung">Contoh: 2 × 0,2 × 0,5 / (0,2 + 0,5) = 0,29</span></dd></div>
         <div><dt>MAP</dt><dd><i>Mean Average Precision</i>, metrik utama. Menilai seluruh urutan: makin cepat coffee shop relevan muncul, makin tinggi nilainya. Untuk setiap coffee shop relevan, hitung presisi di posisinya, lalu rata-ratakan.<span class="contoh-hitung">Contoh: 2 coffee shop relevan muncul di posisi 1 dan 3 → (1/1 + 2/3) / 2 = 0,83</span></dd></div>
         <div><dt>MRR</dt><dd><i>Mean Reciprocal Rank</i>: 1 dibagi posisi coffee shop relevan pertama. Cocok untuk orang yang biasanya hanya melihat hasil paling atas.<span class="contoh-hitung">Contoh: yang relevan pertama ada di posisi 4 → 1 / 4 = 0,25</span></dd></div>
         <div><dt>NDCG@10</dt><dd>Seperti MAP, tetapi posisi atas dihargai jauh lebih besar daripada posisi bawah.<span class="contoh-hitung">Contoh: coffee shop relevan di posisi 1 bernilai 1; di posisi 3 hanya 0,5</span></dd></div>
         <div><dt>HitRate@10</dt><dd>Apakah ada minimal satu coffee shop relevan di 10 teratas? Ya = 1, tidak = 0, lalu dirata-rata untuk semua orang.<span class="contoh-hitung">Contoh: 20 dari 100 orang menemukan coffee shop-nya di 10 teratas → 0,20</span></dd></div>
-        <div><dt>11-point precision</dt><dd>Grafik presisi pada recall 0%, 10%, …, 100%. Gunanya melihat perilaku model secara utuh, bukan hanya di posisi 10. Grafiknya ada di laporan dan notebook.</dd></div>
-        <div><dt>Sign test</dt><dd>Uji untuk memastikan perbedaan dua model bukan kebetulan. Caranya: hitung berapa orang yang hasilnya lebih baik dengan model A dan berapa dengan model B. Kalau selisihnya cukup besar (p &lt; 0,05), perbedaannya dianggap nyata.</dd></div>
-        <div><dt>Perplexity</dt><dd>Seberapa "bingung" model bahasa saat membaca ulasan yang belum pernah dilihatnya. Makin kecil makin baik. Dipakai untuk memilih nilai λ pada Jelinek-Mercer.<span class="contoh-hitung" id="ketPerplexity"></span></dd></div>
+        <div><dt>11-point precision</dt><dd>Grafik presisi pada recall 0%, 10%, …, 100%, untuk melihat perilaku metode secara utuh, bukan hanya di posisi 10. Grafiknya ada di notebook.</dd></div>
+        <div><dt>Sign test</dt><dd>Uji untuk memastikan perbedaan dua metode bukan kebetulan: hitung berapa orang yang hasilnya lebih baik dengan metode A dan berapa dengan metode B. Kalau selisihnya cukup besar (p &lt; 0,05), perbedaannya dianggap nyata.</dd></div>
       </dl>
     </section>
 
@@ -118,12 +118,12 @@
       <h2 class="metode-sub">Hasil pengujian</h2>
       <p class="kecil" id="ketEval">Memuat hasil pengujian…</p>
       <div id="isiHasil">
-        <h3>Rekomendasi (rata-rata 5 kali pengujian)</h3>
-        <div class="gulir"><table id="tabelRek"></table></div>
-        <h3>Pencarian kalimat (8 kalimat uji)</h3>
-        <div class="gulir"><table id="tabelCari"></table></div>
-        <h3>Tombol Cocok / Tidak (simulasi)</h3>
-        <div class="gulir"><table id="tabelUB"></table></div>
+        <h3>Tahap 1: Content-Based (8 kalimat uji)</h3>
+        <div class="gulir"><table id="tabelT1"></table></div>
+        <h3>Tahap 3: Collaborative Filtering (rata-rata 5 kali pengujian)</h3>
+        <div class="gulir"><table id="tabelT3"></table></div>
+        <h3>Simulasi alur lengkap (Tahap 1 → 2 → 3)</h3>
+        <div class="gulir"><table id="tabelE2E"></table></div>
       </div>
       <div class="ringkas-hasil" id="ringkasHasil"></div>
     </section>
@@ -132,7 +132,20 @@
   </main>
 
   <footer class="kaki">
-    Data dari ulasan publik Google Maps. Identitas pengulas tidak disimpan di situs ini.
+    <div class="kaki-isi">
+      <div class="kaki-merek">
+        <p class="kaki-nama">Ngopi di Jogja</p>
+        <p class="kaki-ket">Cari coffee shop di Yogyakarta dan Bantul dari isi ulasan Google Maps.</p>
+      </div>
+      <nav class="kaki-tautan" aria-label="Tautan bawah">
+        <a href="index.html">Cari coffee shop</a>
+        <a href="cara-kerja.html">Cara kerja dan hasil evaluasi</a>
+      </nav>
+    </div>
+    <div class="kaki-bawah">
+      <p>Data dari ulasan publik Google Maps. Identitas pengulas tidak disimpan di situs ini.</p>
+      <p>Peta © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">kontributor OpenStreetMap</a></p>
+    </div>
   </footer>
 
   <script src="data/cafe.js"></script>

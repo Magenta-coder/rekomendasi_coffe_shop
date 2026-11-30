@@ -1,12 +1,12 @@
-// Logika rekomendasi & asisten, sama dengan notebook Colab:
-//  - pencarian: Query Likelihood (add-one/Laplace atau Jelinek-Mercer) + ranker (prior rating Bayesian)
-//  - favorit: Hybrid-web = Content-Based + Item-KNN + Graph RWR (personalized PageRank)
-//  - asisten RAG: retriever -> ranker -> generator template dengan kutipan, plus penolakan (negative rejection)
+// Logika rekomendasi, sama dengan notebook Colab:
+//  Tahap 1 (onboarding): Content-Based Filtering, TF-IDF + cosine similarity dari kalimat selera
+//  Tahap 2 (feedback)  : cafe dinilai Cocok (+1) atau Tidak (−1)
+//  Tahap 3 (CF)        : memory-based collaborative filtering dari cafe Cocok: User-KNN atau Item-KNN
 // Bisa dipakai di browser (window.Rekom) maupun Node (module.exports) untuk pengujian.
 (function (root) {
   "use strict";
 
-  const NAMA_JENIS = { coffee: "kopi", tea: "teh", nusantara: "nusantara", milk: "susu", dessert: "dessert", "non-coffee": "non-kopi", western: "western", japanese: "jepang" };
+  const EPS_POP = 1e-6;   // pemecah seri di Tahap 3, sama dengan notebook
 
   function jarakKm(lat1, lng1, lat2, lng2) {
     const r = Math.PI / 180;
@@ -14,29 +14,25 @@
     return 6371 * 2 * Math.asin(Math.sqrt(a));
   }
 
-  function norm01(arr, mask) {
-    let lo = Infinity, hi = -Infinity;
-    arr.forEach((x, i) => { if (mask && !mask[i]) return; if (x < lo) lo = x; if (x > hi) hi = x; });
-    return arr.map((x) => (hi > lo ? (x - lo) / (hi - lo) : 0));
-  }
-
   function buatModel(data) {
     const meta = data.meta;
     const slang = data.teks.slang;
     const stop = new Set(data.teks.stopword);
     const vocab = new Map(data.vocab.map((w, i) => [w, i]));
-    const V = data.vocab.length;
-    const pc = data.pc;
+    const idf = data.idf;
     const cafe = data.cafe;
     const n = cafe.length;
-    const tf = cafe.map((c) => new Map(c.tf));
-    const ret = meta.retriever;            // { metode: "laplace" | "jm", lambda }
-    const wPrior = meta.w_prior;
-    const ambang = meta.ambang_tolak;
-    const pop = cafe.map((c) => c.pop);
-    const ub = meta.umpan_balik || { mu: 0.3, m: 10, maxdf: 0.5, gamma: 0, bobot_positif: 0.5, mirip_kueri: 0.5 };
-    const df = new Array(V).fill(0);                 // jumlah cafe yang memuat tiap kata
-    tf.forEach((m) => m.forEach((_, t) => { df[t] += 1; }));
+    const pop = cafe.map((c) => Math.log1p(c.suka || 0));
+
+    // ---------- Tahap 1: profil item TF-IDF (rumus TfidfVectorizer: tf × idf, lalu panjang vektor = 1) ----------
+    const vek = cafe.map((c) => {
+      const v = new Map();
+      let s = 0;
+      for (const [t, k] of c.tf) { const w = k * idf[t]; v.set(t, w); s += w * w; }
+      const z = Math.sqrt(s) || 1;
+      v.forEach((w, t) => v.set(t, w / z));
+      return v;
+    });
 
     function bersihkan(teks) {
       if (typeof teks !== "string") return "";
@@ -50,171 +46,117 @@
       return kata.join(" ").split(/\s+/).filter((w) => w && !stop.has(w) && w.length > 1 && !/^\d+$/.test(w)).join(" ");
     }
 
-    // token unik query + id kata yang ada di kosakata (dengan pengulangan, untuk skor QL)
-    function token(q) {
-      const semua = bersihkan(q).split(" ").filter(Boolean);
-      const unik = [...new Set(semua)];
-      const ids = semua.filter((w) => vocab.has(w)).map((w) => vocab.get(w));
-      const idsUnik = [...new Set(ids)];
-      return { unik, ids, idsUnik };
+    // Profil user dari kalimat selera: vektor TF-IDF dengan kosakata yang sama, panjang 1
+    function profilKalimat(q) {
+      const p = new Map();
+      for (const w of bersihkan(q).split(" ")) if (vocab.has(w)) { const t = vocab.get(w); p.set(t, (p.get(t) || 0) + 1); }
+      let s = 0;
+      p.forEach((k, t) => { const w = k * idf[t]; p.set(t, w); s += w * w; });
+      const z = Math.sqrt(s);
+      p.forEach((w, t) => p.set(t, w / z));
+      return p;
     }
 
-    // Retriever: Query Likelihood, dihitung di log space
-    function skorQL(ids) {
-      const s = new Array(n).fill(0);
-      for (let d = 0; d < n; d++) {
-        const nd = cafe[d].nd, m = tf[d];
-        let x = 0;
-        for (const t of ids) {
-          const c = m.get(t) || 0;
-          if (ret.metode === "laplace") x += Math.log((c + 1) / (nd + V));
-          else if (c > 0 && nd > 0) x += Math.log1p((ret.lambda * c / nd) / ((1 - ret.lambda) * pc[t]));
-        }
-        s[d] = x;
+    // cosine similarity profil user × profil setiap cafe
+    function skorCB(q) {
+      const p = profilKalimat(q);
+      if (!p.size) return null;
+      return vek.map((v) => { let x = 0; p.forEach((w, t) => { const d = v.get(t); if (d) x += w * d; }); return x; });
+    }
+
+    // kata yang paling menyumbang ke cosine (untuk alasan di daftar)
+    function kataPenentu(q, i, k = 3) {
+      const p = profilKalimat(q), v = vek[i], hasil = [];
+      p.forEach((w, t) => { const d = v.get(t); if (d) hasil.push([data.vocab[t], w * d]); });
+      return hasil.sort((a, b) => b[1] - a[1]).slice(0, k).map((x) => x[0]);
+    }
+
+    // ---------- Tahap 3: memory-based collaborative filtering ----------
+    const keranjang = data.keranjang || [];                  // cafe yang disukai setiap user anonim (≥2 cafe)
+    const ukParam = meta.user_knn || { k: 20, shrink: 2 };
+    const ikParam = meta.item_knn || { shrink: 10 };
+
+    // User-KNN: cosine antara vektor Cocok pengunjung dan vektor suka user lain, dikali shrinkage c/(c+s)
+    function tetangga(cocok) {
+      const x = new Set(cocok), nx = Math.sqrt(x.size), hasil = [];
+      keranjang.forEach((b, u) => {
+        let c = 0;
+        for (const i of b) if (x.has(i)) c += 1;
+        if (!c) return;
+        let sim = c / (Math.sqrt(b.length) * nx);
+        if (ukParam.shrink) sim *= c / (c + ukParam.shrink);
+        hasil.push([u, sim]);
+      });
+      hasil.sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+      return ukParam.k ? hasil.slice(0, ukParam.k) : hasil;
+    }
+
+    function skorUser(cocok) {
+      const s = pop.map((p) => EPS_POP * p);
+      const tg = tetangga(cocok);
+      for (const [u, w] of tg) for (const i of keranjang[u]) s[i] += w;
+      return { skor: s, tetangga: tg };
+    }
+
+    // Item-KNN: skor cafe i = Σ kemiripan(i, j) untuk cafe j yang dinilai Cocok
+    function skorItem(cocok) {
+      const s = pop.map((p) => EPS_POP * p);
+      for (const j of cocok) for (const [i, w] of cafe[j].mirip_cf) s[i] += w;
+      return { skor: s, tetangga: [] };
+    }
+
+    const metodeCF = meta.cf_web === "item" ? "item" : "user";
+    const skorCF = (cocok) => (metodeCF === "item" ? skorItem(cocok) : skorUser(cocok));
+
+    // alasan singkat untuk satu cafe di daftar Tahap 3
+    function alasanCF(i, cocok, tg) {
+      if (metodeCF === "item") {
+        let terbaik = null, nilai = 0;
+        for (const j of cocok) { const x = cafe[j].mirip_cf.find(([k]) => k === i); if (x && x[1] > nilai) { nilai = x[1]; terbaik = j; } }
+        return terbaik != null ? `Sering disukai bersama ${cafe[terbaik].nama}` : "";
       }
-      return s;
-    }
-
-    function jumlahCocok(idsUnik) {
-      return tf.map((m) => idsUnik.reduce((a, t) => a + (m.has(t) ? 1 : 0), 0));
-    }
-
-    // ---------- Umpan balik relevansi (sama dengan notebook B.4) ----------
-    // Model relevansi RM3: P(t|R) = rata-rata tf/N_D di cafe yang dinilai cocok; ambil m kata dengan
-    // P(t|R)·log(P(t|R)/P(t|C)) terbesar, lewati kata yang muncul di lebih dari maxdf bagian koleksi.
-    function ekspansiRM(R) {
-      if (!R.length) return [];
-      const P = new Map();
-      for (const d of R) {
-        const nd = cafe[d].nd;
-        if (nd > 0) for (const [t, c] of tf[d]) P.set(t, (P.get(t) || 0) + c / nd);
+      const x = new Set(cocok), hitung = new Map();
+      let orang = 0;
+      for (const [u] of tg) {
+        const b = keranjang[u];
+        if (!b.includes(i)) continue;
+        orang += 1;
+        for (const j of b) if (x.has(j)) hitung.set(j, (hitung.get(j) || 0) + 1);
       }
-      const kand = [];
-      for (const [t, p0] of P) {
-        const p = p0 / R.length;
-        if (df[t] / n > ub.maxdf || df[t] < (ub.mindf || 1)) continue;
-        const kl = p * Math.log(p / pc[t]);
-        if (kl > 0) kand.push([t, p, kl]);
-      }
-      kand.sort((x, y) => y[2] - x[2] || x[0] - y[0]);
-      const top = kand.slice(0, ub.m);
-      const z = top.reduce((a, x) => a + x[1], 0);
-      return top.map(([t, p]) => [t, p / z]);
-    }
-
-    // P(t|Q') = (1 − μ)·P(t|Q) + μ·P(t|R)
-    function bobotQuery(q, R) {
-      const { ids } = token(q);
-      if (!ids.length) return { bobot: new Map(), ekspansi: [] };
-      const bobot = new Map();
-      const a = R.length ? 1 - ub.mu : 1;
-      for (const t of ids) bobot.set(t, (bobot.get(t) || 0) + a / ids.length);
-      const ekspansi = ekspansiRM(R);
-      for (const [t, p] of ekspansi) bobot.set(t, (bobot.get(t) || 0) + ub.mu * p);
-      return { bobot, ekspansi };
-    }
-
-    // Σ_t P(t|Q')·log P(t|D)
-    function skorBerbobot(bobot) {
-      const s = new Array(n).fill(0);
-      for (let d = 0; d < n; d++) {
-        const nd = cafe[d].nd, m = tf[d];
-        let x = 0;
-        for (const [t, w] of bobot) {
-          const c = m.get(t) || 0;
-          if (ret.metode === "laplace") x += w * Math.log((c + 1) / (nd + V));
-          else if (c > 0 && nd > 0) x += w * Math.log1p((ret.lambda * c / nd) / ((1 - ret.lambda) * pc[t]));
-        }
-        s[d] = x;
-      }
-      return s;
-    }
-
-    // Dua query dianggap serupa kalau himpunan katanya cukup tumpang tindih (Jaccard)
-    function miripKueri(a, b) {
-      const A = new Set(bersihkan(a).split(" ").filter(Boolean)), B = new Set(bersihkan(b).split(" ").filter(Boolean));
-      if (!A.size && !B.size) return true;
-      if (!A.size || !B.size) return false;
-      let irisan = 0;
-      A.forEach((w) => { if (B.has(w)) irisan += 1; });
-      return irisan / (A.size + B.size - irisan) >= ub.mirip_kueri;
-    }
-
-    function penilaianUntuk(q, nilai) {
-      const R = [], N = [];
-      for (const x of nilai || []) {
-        if (!miripKueri(x.q, q)) continue;
-        if (x.v > 0) R.push(x.id); else N.push(x.id);
-      }
-      return { R: [...new Set(R)], N: [...new Set(N)] };
-    }
-
-    // Ranker: skor retriever (dinormalisasi di antara cafe yang memuat kata query) + prior rating Bayesian
-    function rankKueri(q, R = [], N = []) {
-      const { bobot, ekspansi } = bobotQuery(q, R);
-      if (!bobot.size) return null;
-      const kata = [...bobot.keys()];
-      const ok = tf.map((m) => kata.some((t) => m.has(t)));
-      if (!ok.some(Boolean)) return null;
-      const sr = norm01(skorBerbobot(bobot), ok);
-      let z = sr.map((x, i) => (ok[i] ? (1 - wPrior) * x + wPrior * pop[i] : -Infinity));
-      if (ub.gamma > 0 && N.length) {
-        const pen = norm01(rataMirip(N, "mirip_cb"));
-        z = z.map((x, i) => x - ub.gamma * pen[i]);
-      }
-      z.ekspansi = ekspansi.map(([t]) => data.vocab[t]);
-      return z;
-    }
-
-    // Rata-rata vektor kemiripan dari cafe favorit (PageRank linear: banyak titik awal = rata-rata)
-    // benih: daftar id, atau daftar [id, bobot]
-    function rataMirip(benih, kunci) {
-      if (!benih.length) return null;
-      const pasang = benih.map((b) => (Array.isArray(b) ? b : [b, 1]));
-      const tot = pasang.reduce((a, [, w]) => a + w, 0);
-      const s = new Array(n).fill(0);
-      for (const [id, bw] of pasang) for (const [j, w] of cafe[id][kunci]) s[j] += (bw / tot) * w;
-      return s;
-    }
-
-    function skorFavorit(favIds, alpha) {
-      if (!favIds.length) return null;                 // favIds: id atau [id, bobot]
-      const b = meta.bobot_web;                         // bobot hasil tuning: cb, cf (Item-KNN), graf (RWR)
-      const kolab = b.cf + b.graf || 1;
-      const w = { cb: alpha, cf: (1 - alpha) * b.cf / kolab, graf: (1 - alpha) * b.graf / kolab };
-      const cb = norm01(rataMirip(favIds, "mirip_cb")), cf = norm01(rataMirip(favIds, "mirip_cf")), gr = norm01(rataMirip(favIds, "mirip_graf"));
-      return cb.map((x, i) => w.cb * x + w.cf * cf[i] + w.graf * gr[i]);
+      if (!orang) return "";
+      const j = [...hitung].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
+      return `Disukai ${orang} orang yang juga menyukai ${cafe[j].nama}`;
     }
 
     /**
-     * opsi: { kueri, favorit, alpha, filter:{wifi,wfa,jenis,minRating,radiusKm}, lokasi, urut }
-     * Tanpa kueri & favorit: urut rating Bayesian. Kueri: ranker QL. Favorit: Hybrid-web. Keduanya: rata-rata.
+     * opsi: { tahap: "cb" | "cf", kueri, cocok: [id], tidak: [id], filter, lokasi, urut }
+     * Tahap "cb": kalimat → Content-Based (tanpa kalimat: urut rating Bayesian).
+     * Tahap "cf": cafe Cocok → User-KNN / Item-KNN.
+     * Cafe yang dinilai Tidak selalu disembunyikan.
      */
     function rekomendasi(opsi) {
-      const o = Object.assign({ kueri: "", favorit: [], alpha: null, filter: {}, lokasi: null, urut: "cocok" }, opsi);
+      const o = Object.assign({ tahap: "cb", kueri: "", cocok: [], tidak: [], filter: {}, lokasi: null, urut: "cocok" }, opsi);
       const f = Object.assign({ wifi: false, wfa: false, jenis: [], minRating: 0, radiusKm: 0 }, o.filter);
-      const alpha = o.alpha == null ? meta.alpha_default : o.alpha;
-      const nilai = o.nilai || [];
-      let R = [], N = [];
-      if (o.kueri) ({ R, N } = penilaianUntuk(o.kueri, nilai));
-      else N = [...new Set(nilai.filter((x) => x.v < 0 && !x.q).map((x) => x.id))];
-      const sk = o.kueri ? rankKueri(o.kueri, R, N) : null;
-      // benih rekomendasi: favorit (bobot 1) + cafe yang pernah dinilai cocok (bobot_positif)
-      const benih = o.favorit.map((id) => [id, 1]);
-      const sudah = new Set(o.favorit);
-      for (const x of nilai) if (x.v > 0 && !sudah.has(x.id)) { benih.push([x.id, ub.bobot_positif]); sudah.add(x.id); }
-      const sf = skorFavorit(o.kueri ? o.favorit : benih, alpha);
-      let skor;
-      if (sk && sf) skor = sk.map((x, i) => (isFinite(x) ? 0.5 * x + 0.5 * sf[i] : -Infinity));
-      else skor = sk || sf || cafe.map((c) => c.rating_bayes);
-
-      const fav = new Set(o.favorit), jenisSet = new Set(f.jenis), sembunyi = new Set(N);
+      let skor, kueriKosong = false, tg = [];
+      const keluar = new Set(o.tidak);
+      if (o.tahap === "cf" && o.cocok.length) {
+        const r = skorCF(o.cocok);
+        skor = r.skor; tg = r.tetangga;
+        o.cocok.forEach((i) => keluar.add(i));              // cafe yang sudah dinilai tidak direkomendasikan lagi
+      } else if (o.kueri) {
+        skor = skorCB(o.kueri);
+        if (skor) skor = skor.map((x) => (x > 0 ? x : -Infinity));   // hanya cafe yang ulasannya memuat kata kalimatmu
+        else kueriKosong = true;
+      } else {
+        skor = cafe.map((c) => c.rating_bayes);
+      }
+      const jenisSet = new Set(f.jenis);
       const hasil = [];
       let disembunyikan = 0;
-      for (let i = 0; i < n; i++) {
+      if (skor) for (let i = 0; i < n; i++) {
         const c = cafe[i];
-        if (fav.has(i) || !isFinite(skor[i])) continue;
-        if (sembunyi.has(i)) { disembunyikan += 1; continue; }
+        if (!isFinite(skor[i])) continue;
+        if (keluar.has(i)) { if (o.tidak.includes(i)) disembunyikan += 1; continue; }
         if (f.wifi && !c.wifi) continue;
         if (f.wfa && !c.wfa) continue;
         if (jenisSet.size && !c.jenis.some((j) => jenisSet.has(j))) continue;
@@ -225,56 +167,11 @@
       }
       if (o.urut === "jarak" && o.lokasi) hasil.sort((a, b) => a.jarak - b.jarak || b.skor - a.skor);
       else hasil.sort((a, b) => b.skor - a.skor || a.id - b.id);
-      return { daftar: hasil, kueriKosong: !!o.kueri && !sk,
-        umpanBalik: { cocok: o.kueri ? R.length : benih.length - o.favorit.length, tidak: N.length, disembunyikan,
-                      ekspansi: (sk && sk.ekspansi) || [] } };
+      return { daftar: hasil, kueriKosong, tetangga: tg, disembunyikan };
     }
 
-    // ---------- Generator (template) ----------
-    const fmtRating = (x) => x.toFixed(1).replace(".", ",");
-    function jawab(q, topIds) {
-      const { unik, ids, idsUnik } = token(q);
-      const tolak = (pesan) => ({ tolak: true, teks: pesan, item: [], bukti: [] });
-      if (!unik.length || !idsUnik.length) return tolak(`Saya tidak menemukan coffee shop yang ulasannya cukup membahas “${q}”. Coba kata lain.`);
-      const M = jumlahCocok(idsUnik);
-      if (Math.max(...M) / unik.length < ambang) return tolak(`Saya tidak menemukan coffee shop yang ulasannya cukup membahas “${q}”. Coba kata lain.`);
-      let top = topIds;
-      if (!top) {
-        const s = rankKueri(q);
-        top = s.map((x, i) => [x, i]).filter((p) => isFinite(p[0])).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, 3).map((p) => p[1]);
-      }
-      const kataTeks = new Set(idsUnik.map((t) => data.vocab[t]));
-      const baris = [`Untuk “${q}”, ini ${top.length} coffee shop yang ulasannya paling cocok:`];
-      const item = [], bukti = [];
-      top.forEach((i, k) => {
-        const c = cafe[i];
-        const fakta = [`★ ${fmtRating(c.rating)}`];
-        const jenis = c.jenis.map((j) => NAMA_JENIS[j] || j);
-        if (jenis.length) fakta.push("menu " + jenis.join(", "));
-        if (c.wifi) fakta.push("ada WiFi");
-        if (c.wfa) fakta.push("bisa untuk kerja");
-        const cocok = idsUnik.filter((t) => tf[i].has(t)).map((t) => [data.vocab[t], tf[i].get(t)])
-          .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).slice(0, 3);
-        const sebut = cocok.map(([w, x]) => `“${w}” (${x}×)`).join(", ");
-        let kal = `${k + 1}. ${c.nama} (${fakta.join("; ")}). Ulasannya menyebut ${sebut}.`;
-        const cup = (c.cuplikan || []).find((x) => bersihkan(x.t).split(" ").some((w) => kataTeks.has(w)));
-        let ref = null;
-        if (cup) {
-          bukti.push({ cafe: i, t: cup.t, r: cup.r });
-          ref = bukti.length;
-          kal += ` Seorang pengulas menulis: “${cup.t}” [${ref}]`;
-        } else {
-          kal += " Cuplikan ulasan yang tersimpan tidak memuat kata itu secara langsung.";
-        }
-        baris.push(kal);
-        item.push({ id: i, no: k + 1, fakta, cocok, cuplikan: cup ? cup.t : null, ref });
-      });
-      return { tolak: false, teks: baris.join("\n"), item, bukti };
-    }
-
-    function mirip(id, jenis, k) {
-      const kunci = { cb: "mirip_cb", cf: "mirip_cf", graf: "mirip_graf" }[jenis];
-      return cafe[id][kunci].slice(0, k || 5).map(([j, s]) => ({ id: j, skor: s }));
+    function mirip(id, k) {
+      return cafe[id].mirip_cb.slice(0, k || 5).map(([j, s]) => ({ id: j, skor: s }));
     }
 
     function cari(nama) {
@@ -283,11 +180,11 @@
       return cafe.filter((c) => c.nama.toLowerCase().includes(q)).slice(0, 8);
     }
 
-    return { cafe, meta, evaluasi: data.evaluasi, jenis: data.jenis, bersihkan, token, skorQL, rankKueri, ekspansiRM, bobotQuery,
-             skorBerbobot, miripKueri, penilaianUntuk, rekomendasi, jawab, mirip, cari, jarakKm };
+    return { cafe, meta, evaluasi: data.evaluasi, jenis: data.jenis, metodeCF, bersihkan, profilKalimat, skorCB, kataPenentu,
+             tetangga, skorUser, skorItem, skorCF, alasanCF, rekomendasi, mirip, cari, jarakKm };
   }
 
-  const api = { buatModel, jarakKm, NAMA_JENIS };
+  const api = { buatModel, jarakKm };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Rekom = api;
 })(typeof window !== "undefined" ? window : globalThis);

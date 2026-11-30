@@ -171,7 +171,6 @@ h1, h2, h3 { margin: 0; }
 .favorit { list-style: none; margin: .8rem 0 0; padding: 0; }
 .favorit li { display: flex; justify-content: space-between; gap: .5rem; padding: .45rem 0; border-bottom: 1px solid var(--garis); font-weight: 500; }
 .favorit li button { background: none; border: 0; color: var(--abu); cursor: pointer; font-size: .8rem; text-decoration: underline; }
-.favorit:empty::before { content: "Belum ada cafe favorit."; color: var(--abu); font-size: .875rem; }
 .takaran { margin-top: 1.2rem; }
 .takaran label { font-weight: 600; font-size: .875rem; }
 .takaran input { width: 100%; accent-color: var(--papan); margin: .5rem 0 .1rem; }
@@ -193,6 +192,7 @@ h1, h2, h3 { margin: 0; }
 .metode thead th { border-bottom: 3px solid var(--tinta); font-weight: 600; }
 .metode td.terbaik { font-weight: 700; }
 .metode tr.sorot > * { background: #fdf3cf; }
+
 
 /* ---------- layar kecil ---------- */
 @media (max-width: 60rem) {
@@ -290,10 +290,6 @@ button:disabled, input:disabled { cursor: not-allowed; opacity: .5; }
 .angka .btn-nilai:first-child { border-radius: 4px 0 0 4px; }
 .angka .btn-nilai:last-child { border-radius: 0 4px 4px 0; margin-left: -1.5px; }
 
-/* petunjuk favorit */
-.petunjuk-fav { margin-top: .8rem; padding: .7rem .8rem; background: #fdf3cf; border-radius: 4px; }
-.petunjuk-fav p { margin: 0 0 .5rem; color: var(--tinta); }
-.petunjuk-fav .tombol { font-size: .8rem; padding: .35rem .7rem; }
 
 /* ---------- penjelasan model & metrik ---------- */
 .metode { display: block; padding-top: 3rem; }
@@ -393,3 +389,54 @@ button:disabled, input:disabled { cursor: not-allowed; opacity: .5; }
 @media (max-width: 600px) {
   .kaki-isi, .kaki-bawah { flex-direction: column; }
 }
+
+/* =========================================================
+   Alur 3 langkah: onboarding (CB) → penilaian → rekomendasi (CF)
+   ========================================================= */
+/* penanda langkah di kepala, seperti titik rute */
+.langkah {
+  list-style: none; margin: 1.1rem 0 0; padding: 0;
+  display: flex; flex-wrap: wrap; gap: .4rem 0; font-size: .85rem; color: #cfdcd4;
+}
+.langkah li { display: flex; align-items: center; gap: .45rem; }
+.langkah li + li::before {
+  content: ""; width: 1.6rem; height: 0; margin: 0 .5rem;
+  border-top: 2px dashed rgba(251, 251, 247, .45);
+}
+.langkah-no {
+  width: 1.45rem; height: 1.45rem; display: inline-grid; place-items: center; flex: none;
+  border: 1.5px solid #cfdcd4; border-radius: 4px; font: 700 .9rem/1 var(--sign);
+}
+.langkah li[aria-current="step"] { color: var(--putih); font-weight: 600; }
+.langkah li[aria-current="step"] .langkah-no { background: var(--kuning); border-color: var(--kuning); color: var(--tinta); }
+.langkah li.selesai .langkah-no { background: var(--putih); border-color: var(--putih); color: var(--papan); }
+
+/* tab Tahap 1 / Tahap 3 di atas daftar */
+.tab { display: flex; gap: 0; margin: 0 0 1rem; border-bottom: 1.5px solid var(--garis); }
+.tab [role="tab"] {
+  background: none; border: 0; border-bottom: 4px solid transparent; margin-bottom: -1.5px;
+  padding: .55rem .9rem .5rem; cursor: pointer; font: 700 1.05rem/1.1 var(--sign); color: var(--abu);
+}
+.tab [role="tab"]:first-child { padding-left: 0; }
+.tab [role="tab"][aria-selected="true"] { color: var(--tinta); border-bottom-color: var(--kuning); }
+.tab [role="tab"]:hover:not(:disabled):not([aria-selected="true"]) { color: var(--papan); }
+.tab [role="tab"]:disabled { opacity: .45; }
+.ket-tab { margin: -.6rem 0 1rem; font-size: .8rem; color: var(--abu); }
+
+/* panel penilaian */
+.label-tambah { display: block; font-size: .85rem; font-weight: 600; margin: 0 0 .35rem; }
+.kosong-nilai { margin-top: 1rem; }
+.grup-nilai { margin-top: 1rem; }
+.grup-nilai h3 { font: 700 1.1rem/1.1 var(--sign); }
+.grup-nilai h3 span { font: 500 .85rem/1 var(--teks); color: var(--abu); }
+#grupCocok h3 { color: var(--papan); }
+.grup-nilai .favorit { margin-top: .3rem; }
+#btnHapusNilai { margin-top: .6rem; font-size: .85rem; }
+
+@media (max-width: 40rem) {
+  .langkah { flex-direction: column; align-items: flex-start; }
+  .langkah li + li::before { display: none; }
+  .tab [role="tab"] { font-size: .95rem; padding: .5rem .6rem .45rem; }
+}
+.langkah-cf { margin: .2rem 0 .3rem; padding-left: 1.2rem; }
+.langkah-cf li { margin-bottom: .25rem; }

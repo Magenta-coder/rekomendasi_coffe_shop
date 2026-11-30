@@ -13,17 +13,27 @@
   const NAMA_JENIS = { coffee: "kopi", tea: "teh", nusantara: "nusantara", milk: "susu", dessert: "dessert", "non-coffee": "non-kopi", western: "western", japanese: "jepang" };
   const jenisLabel = (j) => NAMA_JENIS[j] || j;
   const kurangGerak = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const gulirKe = (e) => e.scrollIntoView({ behavior: kurangGerak() ? "auto" : "smooth" });
+  const daftarNama = (ids, sambung = "dan", maks = 2) => {
+    const nm = ids.slice(0, maks).map((i) => M.cafe[i].nama);
+    return ids.length > maks ? `${nm.join(", ")}, ${sambung} ${ids.length - maks} cafe lain` : nm.join(` ${sambung} `);
+  };
 
   const simpan = {
     baca(k) { try { return JSON.parse(localStorage.getItem(k) || "[]"); } catch (e) { return []; } },
     tulis(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+    hapus(k) { try { localStorage.removeItem(k); } catch (e) { /* abaikan */ } },
   };
-  const K_FAV = "ngopi-jogja-fav", K_NILAI = "ngopi-jogja-nilai";
+  const K_NILAI = "ngopi-jogja-nilai", K_FAV_LAMA = "ngopi-jogja-fav";
 
   let M = null, peta = null, lapisan = null, pin = new Map();
   const FILTER_KOSONG = () => ({ wifi: false, wfa: false, jenis: [], minRating: 0, radiusKm: 0 });
-  const state = { kueri: "", favorit: [], lokasi: null, urut: "cocok", halaman: 1,
-    nilai: [], nilaiDipakai: [], perubahan: 0, filter: FILTER_KOSONG() };
+  // tahap: "cb" = Tahap 1 (Content-Based dari kalimat), "cf" = Tahap 3 (collaborative filtering dari penilaian)
+  // nilai: penilaian Tahap 2 [{id, v: 1 | -1, t}]; nilaiDipakai: penilaian yang sudah dipakai daftar saat ini
+  const state = { tahap: "cb", kueri: "", lokasi: null, urut: "cocok", halaman: 1,
+    nilai: [], nilaiDipakai: [], filter: FILTER_KOSONG() };
+  const idCocok = (arr) => arr.filter((x) => x.v > 0).map((x) => x.id);
+  const idTidak = (arr) => arr.filter((x) => x.v < 0).map((x) => x.id);
 
   // ---------- memuat data (keadaan: memuat → siap / gagal) ----------
   function gagalMuat(pesan) {
@@ -38,14 +48,29 @@
     li.append(b); ol.append(li);
   }
 
+  // Penilaian lama (per kalimat) dan favorit lama digabung menjadi satu daftar penilaian
+  function bacaNilai(n) {
+    const peta = new Map();
+    const ok = (id) => Number.isInteger(id) && id >= 0 && id < n;
+    for (const id of simpan.baca(K_FAV_LAMA)) if (ok(id)) peta.set(id, { id, v: 1, t: 0 });
+    for (const x of simpan.baca(K_NILAI)) {
+      if (!x || !ok(x.id) || (x.v !== 1 && x.v !== -1)) continue;
+      const lama = peta.get(x.id);
+      if (!lama || (x.t || 0) >= lama.t) peta.set(x.id, { id: x.id, v: x.v, t: x.t || 0 });
+    }
+    simpan.hapus(K_FAV_LAMA);
+    return [...peta.values()].sort((a, b) => a.t - b.t);
+  }
+
   const sumber = window.DATA_CAFE
     ? Promise.resolve(window.DATA_CAFE)
     : fetch("data/cafe.json").then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
 
   sumber.then((data) => {
+    if (!data.vocab || !data.idf || !data.keranjang) throw new Error("format data lama, jalankan ulang notebook");
     M = Rekom.buatModel(data);
-    state.favorit = simpan.baca(K_FAV).filter((id) => Number.isInteger(id) && id >= 0 && id < M.cafe.length);
-    state.nilai = simpan.baca(K_NILAI).filter((x) => x && x.id >= 0 && x.id < M.cafe.length && (x.v === 1 || x.v === -1));
+    state.nilai = bacaNilai(M.cafe.length);
+    simpan.tulis(K_NILAI, state.nilai);
     state.nilaiDipakai = state.nilai.slice();
     $("#infoData").textContent = `${angka(M.cafe.length)} coffee shop di Yogyakarta dan Bantul`;
     ["#kueri", "#btnCari", "#cariFav"].forEach((s) => { $(s).disabled = false; });
@@ -53,15 +78,15 @@
     if (q) { $("#kueri").value = q; state.kueri = q; }
     buatChipJenis();
     siapkanPeta();
-    renderFav(); renderPanelNilai();
+    renderPanelNilai();
     render();
-  }).catch((e) => gagalMuat(`Pastikan file data/cafe.js ada di folder data, sejajar dengan index.html (${e.message}).`));
+  }).catch((e) => gagalMuat(`Pastikan file data/cafe.js dari notebook terbaru ada di folder data, sejajar dengan index.html (${e.message}).`));
 
-  // ---------- pencarian & filter ----------
+  // ---------- Tahap 1: kalimat selera & filter ----------
   function ubah(fn) { fn(); terapkanNilai(); state.halaman = 1; render(); }
 
   function cari(q) {
-    ubah(() => { state.kueri = q.trim(); });
+    ubah(() => { state.kueri = q.trim(); state.tahap = "cb"; });
     document.querySelectorAll("#contoh button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.q === state.kueri)));
     try {
       const u = new URL(location.href);
@@ -70,7 +95,7 @@
     } catch (e) { /* dibuka dari file */ }
   }
   $("#formCari").addEventListener("submit", (e) => { e.preventDefault(); if (M) cari($("#kueri").value); });
-  $("#kueri").addEventListener("search", () => { if (M && !$("#kueri").value) cari(""); });   // tombol × di kolom pencarian
+  $("#kueri").addEventListener("search", () => { if (M && !$("#kueri").value) cari(""); });   // tombol × di kolom
   $("#contoh").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-q]");
     if (b && M) { $("#kueri").value = b.dataset.q; cari(b.dataset.q); }
@@ -102,14 +127,12 @@
   }
   $("#btnResetFilter").addEventListener("click", hapusFilter);
 
-  // filter bisa dilipat di layar kecil
   $("#btnFilter").addEventListener("click", () => {
     const buka = $("#btnFilter").getAttribute("aria-expanded") !== "true";
     $("#btnFilter").setAttribute("aria-expanded", String(buka));
     $("#saring").toggleAttribute("data-terbuka", buka);
   });
 
-  // label filter aktif: bisa dihapus satu per satu
   function renderFilterAktif() {
     const box = $("#filterAktif"), f = state.filter;
     const item = [];
@@ -136,8 +159,6 @@
     const n = jumlahFilter();
     $("#btnFilter").textContent = n ? `Filter (${n})` : "Filter";
   }
-
-  $("#btnLihatFav").addEventListener("click", () => { $("#kueri").value = ""; cari(""); $("#judulHasil").scrollIntoView({ behavior: kurangGerak() ? "auto" : "smooth" }); });
 
   // ---------- lokasi (izin bisa ditolak) ----------
   $("#btnLokasi").addEventListener("click", () => {
@@ -166,16 +187,117 @@
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
   });
 
-  // ---------- favorit ----------
+  // ---------- pindah antara Tahap 1 dan Tahap 3 ----------
+  function keTahap(t) {
+    if (t === "cf" && !idCocok(state.nilai).length) return;
+    ubah(() => { state.tahap = t; });
+  }
+  $("#tabCB").addEventListener("click", () => keTahap("cb"));
+  $("#tabCF").addEventListener("click", () => keTahap("cf"));
+  $(".tab").addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    const ke = state.tahap === "cb" ? "cf" : "cb";
+    if (ke === "cf" && $("#tabCF").disabled) return;
+    keTahap(ke); $(ke === "cb" ? "#tabCB" : "#tabCF").focus();
+  });
+
+  // ---------- Tahap 2: penilaian Cocok / Tidak ----------
+  function nilaiDi(id) { const x = state.nilai.find((y) => y.id === id); return x ? x.v : 0; }
+  function umumkan(teks) {
+    const s = $("#statusSimpan"); s.textContent = teks;
+    clearTimeout(umumkan.t); umumkan.t = setTimeout(() => { s.textContent = ""; }, 4000);
+  }
+  function setNilai(id, v) {
+    const lama = nilaiDi(id);
+    state.nilai = state.nilai.filter((y) => y.id !== id);
+    const baru = lama === v ? 0 : v;                        // tekan tombol yang sama lagi = batal
+    if (baru) state.nilai.push({ id, v: baru, t: Date.now() });
+    const ok = simpan.tulis(K_NILAI, state.nilai);
+    if (!ok) umumkan("Browser ini tidak mengizinkan penyimpanan, jadi penilaian akan hilang saat halaman ditutup.");
+    return baru;
+  }
+  function beriNilai(id, v) {
+    setNilai(id, v);
+    renderBarNilai(); renderPanelNilai(); renderLangkah();
+  }
+  function terapkanNilai() {
+    state.nilaiDipakai = state.nilai.slice();
+    if (state.tahap === "cf" && !idCocok(state.nilai).length) state.tahap = "cb";
+    renderBarNilai();
+  }
+  const sama = (a, b) => a.length === b.length && a.every((x) => b.some((y) => y.id === x.id && y.v === x.v));
+  function renderBarNilai() {
+    const berubah = !sama(state.nilai, state.nilaiDipakai);
+    const nc = idCocok(state.nilai).length;
+    const bar = $("#barNilai"), btn = $("#btnPerbarui"), teks = $("#teksBarNilai");
+    bar.hidden = false;
+    if (state.tahap === "cb" && nc > 0) {
+      teks.textContent = `Kamu menilai ${nc} cafe Cocok. Sekarang kami bisa mencari cafe yang disukai orang dengan selera mirip.`;
+      btn.textContent = "Lihat rekomendasi dari penilaianmu";
+      btn.dataset.aksi = "cf";
+    } else if (berubah) {
+      teks.textContent = state.tahap === "cf" ? "Penilaianmu berubah. Daftar di bawah belum memakainya." : "Cafe yang kamu nilai Tidak akan disembunyikan.";
+      btn.textContent = state.tahap === "cf" ? "Perbarui rekomendasi" : "Perbarui daftar";
+      btn.dataset.aksi = "perbarui";
+    } else {
+      bar.hidden = true;
+    }
+  }
+  $("#btnPerbarui").addEventListener("click", () => {
+    if ($("#btnPerbarui").dataset.aksi === "cf") keTahap("cf"); else ubah(() => {});
+    gulirKe($("#judulHasil"));
+  });
+
+  function renderPanelNilai() {
+    const c = idCocok(state.nilai), t = idTidak(state.nilai);
+    $("#kosongNilai").hidden = state.nilai.length > 0;
+    $("#btnHapusNilai").hidden = state.nilai.length === 0;
+    $("#grupCocok").hidden = c.length === 0; $("#grupTidak").hidden = t.length === 0;
+    $("#jmlCocok").textContent = `(${c.length})`; $("#jmlTidak").textContent = `(${t.length})`;
+    const isi = (ul, ids) => {
+      ul.innerHTML = "";
+      for (const id of ids.slice().reverse()) {
+        const li = el("li");
+        li.append(el("span", null, M.cafe[id].nama));
+        const b = el("button", { type: "button", "aria-label": `Hapus penilaian ${M.cafe[id].nama}` }, "Hapus");
+        b.addEventListener("click", () => { setNilai(id, nilaiDi(id)); umumkan(`Penilaian ${M.cafe[id].nama} dihapus.`); segarkanTombolNilai(); renderPanelNilai(); renderBarNilai(); renderLangkah(); });
+        li.append(b); ul.append(li);
+      }
+    };
+    isi($("#daftarCocok"), c); isi($("#daftarTidak"), t);
+    const tab = $("#tabCF");
+    tab.disabled = c.length === 0;
+    tab.textContent = c.length ? `Dari penilaianmu (${c.length} Cocok)` : "Dari penilaianmu";
+    $("#ketTabCF").hidden = c.length > 0;
+  }
+  $("#btnHapusNilai").addEventListener("click", () => {
+    state.nilai = []; simpan.tulis(K_NILAI, []);
+    umumkan("Semua penilaian dihapus.");
+    renderPanelNilai(); ubah(() => { state.tahap = "cb"; });
+  });
+  function segarkanTombolNilai() {
+    document.querySelectorAll(".baris").forEach((li) => {
+      const id = Number(li.dataset.id);
+      li.querySelectorAll(".btn-nilai").forEach((b) => b.setAttribute("aria-pressed", String(nilaiDi(id) === Number(b.dataset.v))));
+    });
+  }
+
+  // cafe langganan: langsung ditambahkan sebagai Cocok
   const cariFav = $("#cariFav"), saran = $("#saranFav");
   cariFav.addEventListener("input", () => {
     saran.innerHTML = "";
     if (!M) return;
-    const hasil = M.cari(cariFav.value).filter((c) => !state.favorit.includes(c.id));
+    const sudah = new Set(idCocok(state.nilai));
+    const hasil = M.cari(cariFav.value).filter((c) => !sudah.has(c.id));
     for (const c of hasil) {
       const li = el("li");
       const b = el("button", { type: "button", role: "option" }, c.nama);
-      b.addEventListener("click", () => { tambahFav(c.id); cariFav.value = ""; saran.innerHTML = ""; $("#saranKosong").hidden = true; cariFav.focus(); });
+      b.addEventListener("click", () => {
+        if (nilaiDi(c.id) !== 1) setNilai(c.id, 1);
+        umumkan(`${c.nama} ditambahkan sebagai Cocok.`);
+        cariFav.value = ""; saran.innerHTML = ""; $("#saranKosong").hidden = true; cariFav.setAttribute("aria-expanded", "false");
+        segarkanTombolNilai(); renderPanelNilai(); renderBarNilai(); renderLangkah(); cariFav.focus();
+      });
       li.append(b); saran.append(li);
     }
     $("#saranKosong").hidden = !(cariFav.value.trim().length >= 2 && hasil.length === 0);
@@ -185,65 +307,21 @@
     if (e.key === "Enter") { e.preventDefault(); const b = saran.querySelector("button"); if (b) b.click(); }
     if (e.key === "Escape") { saran.innerHTML = ""; cariFav.setAttribute("aria-expanded", "false"); }
   });
-  function umumkan(teks) {
-    const s = $("#statusSimpan"); s.textContent = teks;
-    clearTimeout(umumkan.t); umumkan.t = setTimeout(() => { s.textContent = ""; }, 4000);
-  }
-  function tambahFav(id) {
-    if (!state.favorit.includes(id)) state.favorit.push(id);
-    const ok = simpan.tulis(K_FAV, state.favorit);
-    umumkan(ok ? `${M.cafe[id].nama} disimpan ke favorit.` : `${M.cafe[id].nama} ditambahkan, tetapi browser ini tidak mengizinkan penyimpanan, jadi akan hilang saat halaman ditutup.`);
-    renderFav(); ubah(() => {});
-  }
-  function hapusFav(id) {
-    state.favorit = state.favorit.filter((x) => x !== id);
-    simpan.tulis(K_FAV, state.favorit);
-    umumkan(`${M.cafe[id].nama} dihapus dari favorit.`);
-    renderFav(); ubah(() => {});
-  }
-  function renderFav() {
-    const ul = $("#daftarFav"); ul.innerHTML = "";
-    for (const id of state.favorit) {
-      const li = el("li");
-      li.append(el("span", null, M.cafe[id].nama));
-      const b = el("button", { type: "button", "aria-label": `Hapus ${M.cafe[id].nama} dari favorit` }, "Hapus");
-      b.addEventListener("click", () => hapusFav(id));
-      li.append(b); ul.append(li);
-    }
-  }
 
-  // ---------- penilaian relevansi ----------
-  const konteks = () => M.bersihkan(state.kueri);
-  function nilaiDi(id) { const q = konteks(); const x = state.nilai.find((y) => y.id === id && y.q === q); return x ? x.v : 0; }
-  function beriNilai(id, v) {
-    const q = konteks(), lama = nilaiDi(id);
-    state.nilai = state.nilai.filter((y) => !(y.id === id && y.q === q));
-    if (lama !== v) state.nilai.push({ q, id, v, t: Date.now() });
-    simpan.tulis(K_NILAI, state.nilai);
-    state.perubahan += 1;
-    renderBarNilai(); renderPanelNilai();
+  // ---------- penanda langkah di kepala ----------
+  function renderLangkah() {
+    const ada = { 1: !!state.kueri, 2: idCocok(state.nilai).length > 0, 3: state.tahap === "cf" };
+    const kini = state.tahap === "cf" ? 3 : state.kueri ? 2 : 1;
+    document.querySelectorAll("#langkah li").forEach((li) => {
+      const l = Number(li.dataset.l);
+      li.classList.toggle("selesai", ada[l] && l !== kini);
+      if (l === kini) li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current");
+    });
   }
-  function terapkanNilai() { state.nilaiDipakai = state.nilai.slice(); state.perubahan = 0; renderBarNilai(); }
-  function renderBarNilai() {
-    $("#barNilai").hidden = state.perubahan === 0;
-    $("#teksBarNilai").textContent = `${state.perubahan} penilaian baru tersimpan. Daftar di bawah belum memakainya.`;
-  }
-  function renderPanelNilai() {
-    const c = state.nilai.filter((x) => x.v > 0).length, t = state.nilai.length - c;
-    $("#panelNilai").hidden = state.nilai.length === 0;
-    $("#ringkasNilai").textContent = `${c} cafe kamu nilai cocok, ${t} tidak cocok.`;
-  }
-  $("#btnPerbarui").addEventListener("click", () => {
-    terapkanNilai(); state.halaman = 1; render();
-    $("#judulHasil").scrollIntoView({ behavior: kurangGerak() ? "auto" : "smooth" });
-  });
-  $("#btnHapusNilai").addEventListener("click", () => {
-    state.nilai = []; simpan.tulis(K_NILAI, []); renderPanelNilai(); ubah(() => {});
-  });
 
   // ---------- peta ----------
   function siapkanPeta() {
-    if (typeof L === "undefined") {          // CDN peta gagal dimuat (misalnya offline)
+    if (typeof L === "undefined") {
       $("#peta").hidden = true;
       $("#petaKet").textContent = "Peta tidak bisa dimuat. Periksa koneksi internet; daftar tetap bisa dipakai.";
       return;
@@ -281,29 +359,41 @@
   }
 
   // ---------- daftar hasil ----------
+  let konteks = { tahap: "cb", kueri: "", cocok: [], tetangga: [] };
   function render() {
     if (!M) return;
     $(".hasil").setAttribute("aria-busy", "false");
     $("#btnResetFilter").disabled = jumlahFilter() === 0;
     $("#btnResetFilter").textContent = jumlahFilter() ? `Hapus filter (${jumlahFilter()})` : "Hapus filter";
     renderFilterAktif();
-    $("#petunjukFav").hidden = !(state.kueri && state.favorit.length);
+    const cf = state.tahap === "cf";
+    $("#tabCB").setAttribute("aria-selected", String(!cf)); $("#tabCF").setAttribute("aria-selected", String(cf));
+    $("#tabCB").tabIndex = cf ? -1 : 0; $("#tabCF").tabIndex = cf ? 0 : -1;
+    renderLangkah();
 
-    const r = M.rekomendasi({ kueri: state.kueri, favorit: state.favorit, filter: state.filter,
-      lokasi: state.lokasi, urut: state.urut, nilai: state.nilaiDipakai });
-    const nf = state.favorit.length, ub = r.umpanBalik;
-    let judul = "Paling disukai", jelas = "Diurutkan dari rating yang memperhitungkan jumlah ulasan. Tulis kebutuhanmu di atas atau tambahkan cafe favorit.";
-    if (state.kueri) { judul = `Hasil untuk “${state.kueri}”`; jelas = "Diurutkan dari ulasan yang paling banyak membahas kata-katamu."; }
-    else if (nf || (ub && ub.cocok)) { judul = "Mirip dengan seleramu"; jelas = `Berdasarkan ${nf ? nf + " cafe favorit" : ""}${nf && ub.cocok ? " dan " : ""}${ub.cocok ? ub.cocok + " cafe yang kamu nilai cocok" : ""}.`; }
-    if (state.urut === "jarak" && state.lokasi) jelas += " Diurutkan dari yang terdekat.";
-    if (state.kueri && ub && (ub.cocok || ub.tidak)) {
-      jelas += ` Memakai ${ub.cocok} penilaian cocok dari pencarian serupa.`;
-      if (ub.ekspansi.length) jelas += ` Kata tambahan: ${ub.ekspansi.slice(0, 5).join(", ")}.`;
+    const cocok = idCocok(state.nilaiDipakai), tidak = idTidak(state.nilaiDipakai);
+    const r = M.rekomendasi({ tahap: state.tahap, kueri: state.kueri, cocok, tidak, filter: state.filter,
+      lokasi: state.lokasi, urut: state.urut });
+    konteks = { tahap: state.tahap, kueri: state.kueri, cocok, tetangga: r.tetangga };
+
+    let judul, jelas;
+    if (cf) {
+      judul = "Rekomendasi dari penilaianmu";
+      if (M.metodeCF === "item") jelas = `Cafe yang sering disukai oleh orang yang sama dengan ${daftarNama(cocok, "atau")}.`;
+      else if (r.tetangga.length) jelas = `Kami menemukan ${r.tetangga.length} orang yang seleranya paling mirip denganmu: mereka juga menyukai ${daftarNama(cocok, "atau")}. Ini cafe lain yang mereka sukai.`;
+      else jelas = `Belum ada orang lain di data yang menyukai ${daftarNama(cocok, "atau")}, jadi daftar diurutkan dari cafe yang paling banyak disukai. Nilai lebih banyak cafe sebagai Cocok.`;
+    } else if (state.kueri) {
+      judul = `Sesuai seleramu: “${state.kueri}”`;
+      jelas = "Diurutkan dari ulasan yang paling mirip dengan kalimatmu. Tekan Cocok atau Tidak supaya kami bisa mencarikan rekomendasi dari penilaianmu.";
+    } else {
+      judul = "Paling disukai";
+      jelas = "Diurutkan dari rating yang memperhitungkan jumlah ulasan. Mulai dengan menulis tempat ngopi yang kamu cari di atas.";
     }
-    if (ub && ub.disembunyikan) jelas += ` ${ub.disembunyikan} cafe yang kamu nilai tidak cocok disembunyikan.`;
+    if (state.urut === "jarak" && state.lokasi) jelas += " Diurutkan dari yang terdekat.";
+    if (r.disembunyikan) jelas += ` ${r.disembunyikan} cafe yang kamu nilai Tidak disembunyikan.`;
     $("#judulHasil").textContent = judul;
     $("#penjelasan").textContent = jelas;
-    konteksAlasan = { kata: state.kueri ? M.token(state.kueri).idsUnik : [], fav: state.kueri ? [] : state.favorit.slice() };
+    renderBarNilai();
 
     const ol = $("#daftar"); ol.innerHTML = "";
     const total = r.daftar.length;
@@ -318,13 +408,12 @@
     renderPeta(item);
   }
 
-  // keadaan kosong: jelaskan penyebab dan beri jalan keluar
   function renderKosong(kueriTakDikenal) {
     const li = el("li", { class: "kosong" });
     const aksi = el("div", { class: "aksi-kosong" });
     if (kueriTakDikenal) {
       li.append(el("p", null, `Tidak ada ulasan yang memuat kata-kata “${state.kueri}”. Coba kata lain, misalnya “wifi”, “sawah”, atau “murah”.`));
-      const b = el("button", { type: "button", class: "tombol" }, "Hapus kalimat pencarian");
+      const b = el("button", { type: "button", class: "tombol" }, "Hapus kalimat");
       b.addEventListener("click", () => { $("#kueri").value = ""; cari(""); });
       aksi.append(b);
     } else {
@@ -333,8 +422,8 @@
         const b = el("button", { type: "button", class: "tombol" }, `Hapus filter (${jumlahFilter()})`);
         b.addEventListener("click", hapusFilter); aksi.append(b);
       }
-      if (state.kueri) {
-        const b = el("button", { type: "button", class: "tombol garis" }, "Hapus kalimat pencarian");
+      if (state.kueri && state.tahap === "cb") {
+        const b = el("button", { type: "button", class: "tombol garis" }, "Hapus kalimat");
         b.addEventListener("click", () => { $("#kueri").value = ""; cari(""); }); aksi.append(b);
       }
     }
@@ -349,7 +438,7 @@
     const box = el("div", { class: "halaman-tombol" });
     const ke = (p) => () => {
       state.halaman = p; render();
-      if ($("#judulHasil").getBoundingClientRect().top < 0) $("#judulHasil").scrollIntoView({ behavior: kurangGerak() ? "auto" : "smooth" });
+      if ($("#judulHasil").getBoundingClientRect().top < 0) gulirKe($("#judulHasil"));
       const pertama = document.querySelector(".judul-cafe"); if (pertama) pertama.focus({ preventScroll: true });
     };
     const tombol = (isi, p, o = {}) => {
@@ -371,25 +460,12 @@
     nav.append(box);
   }
 
-  // alasan singkat kenapa cafe muncul (dari data yang benar-benar dipakai model)
-  let konteksAlasan = { kata: [], fav: [] };
-  const tfCache = new Map();
-  const tfDari = (id) => { if (!tfCache.has(id)) tfCache.set(id, new Map(M.cafe[id].tf)); return tfCache.get(id); };
+  // alasan singkat kenapa cafe muncul, dari data yang benar-benar dipakai model
   function alasan(id) {
-    if (konteksAlasan.kata.length) {
-      const tf = tfDari(id), vocab = window.DATA_CAFE ? window.DATA_CAFE.vocab : null;
-      if (!vocab) return "";
-      const kena = konteksAlasan.kata.filter((t) => tf.has(t)).map((t) => [vocab[t], tf.get(t)]).sort((a, b) => b[1] - a[1]).slice(0, 3);
-      return kena.length ? "Ulasan menyebut " + kena.map(([w, x]) => `“${w}” ${x}×`).join(", ") : "";
-    }
-    if (konteksAlasan.fav.length) {
-      let terbaik = null, nilai = 0;
-      for (const f of konteksAlasan.fav) {
-        const cb = M.cafe[f].mirip_cb.find(([j]) => j === id), gr = M.cafe[f].mirip_graf.find(([j]) => j === id);
-        const v = (cb ? cb[1] : 0) + (gr ? gr[1] : 0);
-        if (v > nilai) { nilai = v; terbaik = f; }
-      }
-      return terbaik != null ? `Mirip dengan ${M.cafe[terbaik].nama}` : "";
+    if (konteks.tahap === "cf") return M.alasanCF(id, konteks.cocok, konteks.tetangga);
+    if (konteks.kueri) {
+      const kata = M.kataPenentu(konteks.kueri, id);
+      return kata.length ? "Ulasannya banyak membahas " + kata.map((w) => `“${w}”`).join(", ") : "";
     }
     return "";
   }
@@ -408,15 +484,18 @@
     const fas = [c.wifi && "WiFi", c.wfa && "bisa kerja"].filter(Boolean);
     if (fas.length) { sub.append(". "); sub.append(el("span", { class: "fas" }, fas.join(", "))); }
     if (h.jarak != null) { sub.append(". "); sub.append(el("span", { class: "jarak" }, fmtJarak(h.jarak))); }
-    if (state.favorit.includes(h.id)) { sub.append(". "); sub.append(el("span", { class: "fas" }, "favoritmu")); }
 
     li.querySelector(".alasan").textContent = alasan(h.id);
     const grup = li.querySelector(".nilai");
-    grup.setAttribute("aria-label", state.kueri ? `Apakah ${c.nama} cocok dengan pencarianmu?` : `Apakah ${c.nama} cocok untukmu?`);
-    grup.title = state.kueri ? "Cocok dengan pencarianmu?" : "Cocok untukmu?";
-    const segarkan = () => grup.querySelectorAll(".btn-nilai").forEach((b) => b.setAttribute("aria-pressed", String(nilaiDi(h.id) === Number(b.dataset.v))));
-    grup.querySelectorAll(".btn-nilai").forEach((b) => b.addEventListener("click", () => { beriNilai(h.id, Number(b.dataset.v)); segarkan(); }));
-    segarkan();
+    grup.setAttribute("aria-label", `Apakah ${c.nama} cocok untukmu?`);
+    grup.title = "Cocok untukmu?";
+    grup.querySelectorAll(".btn-nilai").forEach((b) => {
+      b.setAttribute("aria-pressed", String(nilaiDi(h.id) === Number(b.dataset.v)));
+      b.addEventListener("click", () => {
+        beriNilai(h.id, Number(b.dataset.v));
+        grup.querySelectorAll(".btn-nilai").forEach((x) => x.setAttribute("aria-pressed", String(nilaiDi(h.id) === Number(x.dataset.v))));
+      });
+    });
     li.querySelector(".bintang").textContent = angka(c.rating, 1);
     li.querySelector(".ulasan").textContent = angka(c.ulasan) + " ulasan";
     return li;
@@ -458,7 +537,7 @@
     if (state.lokasi) info.append(el("p", { class: "kecil" }, fmtJarak(M.jarakKm(state.lokasi.lat, state.lokasi.lng, c.lat, c.lng)) + " dari lokasimu."));
     blok("Alamat", info);
 
-    const mirip = M.mirip(id, "cb", 4);
+    const mirip = M.mirip(id, 4);
     if (mirip.length) {
       const ul = el("ul");
       for (const m of mirip) {
@@ -467,7 +546,7 @@
         b.addEventListener("click", () => isiRinci(box, m.id, asal != null ? asal : id));
         li.append(b); ul.append(li);
       }
-      blok("Coffee shop serupa", ul);
+      blok("Ulasannya mirip dengan", ul);
     }
 
     if (c.cuplikan && c.cuplikan.length) {
@@ -479,53 +558,8 @@
     }
 
     const aksi = el("div", { class: "aksi" });
-    const fav = state.favorit.includes(id);
-    const bf = el("button", { type: "button", class: "tombol" }, fav ? "Hapus dari favorit" : "Simpan ke favorit");
-    bf.addEventListener("click", () => (fav ? hapusFav(id) : tambahFav(id)));
-    aksi.append(bf);
     const url = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(c.nama + " " + c.kode);
     aksi.append(el("a", { class: "tombol garis", href: url, target: "_blank", rel: "noopener" }, "Buka di Google Maps"));
     box.append(aksi);
-  }
-
-  // ---------- evaluasi (hanya metrik dari materi) ----------
-  function tabelEval(t, model, nilai, metrik, sorot) {
-    const terbaik = {};
-    metrik.forEach((k) => { terbaik[k] = Math.max(...model.map((m) => nilai[m][k])); });
-    const tr = el("tr"); tr.append(el("th", { scope: "col" }, "Model"));
-    metrik.forEach((k) => tr.append(el("th", { scope: "col" }, k)));
-    const thead = el("thead"); thead.append(tr); t.append(thead);
-    const tb = el("tbody");
-    for (const m of model) {
-      const r = el("tr", { class: m === sorot ? "sorot" : null });
-      const th = el("th", { scope: "row" }, m);
-      if (m === sorot) th.append(el("span", { class: "dipakai" }, "dipakai situs"));
-      r.append(th);
-      metrik.forEach((k) => r.append(el("td", { class: nilai[m][k] === terbaik[k] ? "terbaik" : null }, angka(nilai[m][k], 3))));
-      tb.append(r);
-    }
-    t.append(tb);
-  }
-  function renderEvaluasi() {
-    const ev = M.evaluasi, meta = M.meta;
-    if (!ev || !ev.rekomendasi || !ev.pencarian) { document.querySelectorAll("#metode h4, #metode .gulir").forEach((x) => { x.hidden = true; }); return; }
-    const rek = ev.rekomendasi, car = ev.pencarian;
-    tabelEval($("#tabelRek"), rek.model, rek.nilai, ["MAP", "P@10", "R@10", "F1@10", "NDCG@10", "HR@10"], "Hybrid-web");
-    tabelEval($("#tabelCari"), car.model, car.nilai, ["MAP", "MRR", "P@10", "R@10", "F1@10", "NDCG@10"], ev.retriever);
-    if (ev.umpan_balik) {
-      const v = Object.keys(ev.umpan_balik);
-      const dipakai = meta.umpan_balik && meta.umpan_balik.gamma > 0 ? "+ RM3 + Rocchio negatif" : "+ RM3 (cocok)";
-      tabelEval($("#tabelUB"), v, ev.umpan_balik, ["MAP", "P@10", "R@10"], dipakai);
-    }
-    const bw = meta.bobot_web;
-    if (bw) $("#bobotWeb").textContent = `Graph RWR ${Math.round(bw.graf * 100)}%, Content-Based ${Math.round(bw.cb * 100)}%, dan Item-KNN ${Math.round(bw.cf * 100)}%`;
-    if (ev.perplexity) $("#ketPerplexity").textContent = `Hasil: add-one ${angka(ev.perplexity.laplace)}, Jelinek-Mercer terbaik ${angka(ev.perplexity.jm_terbaik)}`;
-    $("#ketEval").textContent = "Angka tebal adalah yang terbaik di kolomnya. Baris berwarna adalah model yang dipakai situs ini.";
-    const hy = rek.nilai["Hybrid-web"], pop = rek.nilai["Popularitas"], qa = car.nilai[ev.retriever], vsm = car.nilai["VSM tf-idf (lnc.ltn)"];
-    if (hy && pop && qa && vsm) {
-      $("#ringkasHasil").textContent = `Ringkasnya: rekomendasi Hybrid-web (MAP ${angka(hy.MAP, 3)}) sekitar ${Math.round(hy.MAP / pop.MAP)}× lebih baik daripada sekadar memilih cafe terpopuler (${angka(pop.MAP, 3)}). ` +
-        `Untuk pencarian, ${ev.retriever} (MAP ${angka(qa.MAP, 3)}) mengalahkan VSM tf-idf (${angka(vsm.MAP, 3)}). ` +
-        `Angka rekomendasi terlihat kecil karena setiap orang rata-rata hanya punya satu cafe "benar" di antara 287 pilihan; tebakan acak hanya mendapat sekitar 0,02.`;
-    }
   }
 })();
