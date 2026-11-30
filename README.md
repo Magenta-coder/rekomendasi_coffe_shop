@@ -10,7 +10,6 @@ js/rekom.js       logika: pencarian Query Likelihood, umpan balik relevansi (RM3
 js/app.js         antarmuka: daftar 10 per halaman, detail, favorit, penilaian, peta (Leaflet + OpenStreetMap), tabel evaluasi
 data/cafe.js      data hasil ekspor notebook: info cafe, cuplikan ulasan, indeks QL, daftar cafe mirip, hasil evaluasi
 data/cafe.json    salinan data yang sama dalam format JSON (cadangan)
-vercel.json       pengaturan Vercel
 ```
 
 ## Memperbarui data
