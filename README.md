@@ -24,6 +24,9 @@ data/cafe.json    salinan data yang sama dalam format JSON (cadangan)
 2. Di akhir, `cafe.json` dan file CSV hasil evaluasi akan terunduh.
 3. Timpa `data/cafe.js` (dan `data/cafe.json`) dengan file baru, lalu push ke GitHub (Vercel akan deploy ulang otomatis).
 
+<<<<<<< HEAD
 
+=======
+>>>>>>> 8cdd62b96f170e40655dd8d82de47e180a117ccc
 ## Penilaian pengguna
 Penilaian "Cocok" / "Tidak" disimpan di localStorage browser masing-masing pengunjung (kunci `ngopi-jogja-nilai`), tidak dikirim ke server. Pengunjung bisa menghapusnya lewat tombol "Hapus semua penilaian".
