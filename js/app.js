@@ -27,7 +27,21 @@
   const K_NILAI = "ngopi-jogja-nilai", K_FAV_LAMA = "ngopi-jogja-fav";
 
   let M = null, peta = null, lapisan = null, pin = new Map();
-  const FILTER_KOSONG = () => ({ wifi: false, wfa: false, jenis: [], minRating: 0, radiusKm: 0 });
+  const FILTER_KOSONG = () => ({ wifi: false, wfa: false, parkir: false, parkirGratis: false, hargaMaks: 0, buka: "",
+    jenis: [], minRating: 0, radiusKm: 0 });
+  const jamKini = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+  const jamTampil = (j) => j.replace(":", ".");
+  const rupiah = (x) => "Rp" + angka(x);
+  function teksHarga(h) {
+    if (!h) return null;
+    return h.min <= 1 ? `sampai ${rupiah(h.max)}` : `${rupiah(h.min)}–${rupiah(h.max)}`;
+  }
+  function teksJam(c) {
+    if (c.is_24jam === true) return "buka 24 jam";
+    if (!c.jam_buka || !c.jam_tutup) return null;
+    return `${jamTampil(c.jam_buka)}–${jamTampil(c.jam_tutup)}`;
+  }
+  const teksRating = (c) => (c.rating == null ? "–" : angka(c.rating, 1));
   // tahap: "cb" = Tahap 1 (Content-Based dari kalimat), "cf" = Tahap 3 (collaborative filtering dari penilaian)
   // nilai: penilaian Tahap 2 [{id, v: 1 | -1, t}]; nilaiDipakai: penilaian yang sudah dipakai daftar saat ini
   const state = { tahap: "cb", kueri: "", lokasi: null, urut: "cocok", halaman: 1,
@@ -115,14 +129,22 @@
   }
   $("#fWifi").addEventListener("change", (e) => ubah(() => { state.filter.wifi = e.target.checked; }));
   $("#fWfa").addEventListener("change", (e) => ubah(() => { state.filter.wfa = e.target.checked; }));
+  $("#fParkir").addEventListener("change", (e) => ubah(() => { state.filter.parkir = e.target.checked; }));
+  $("#fParkirGratis").addEventListener("change", (e) => ubah(() => { state.filter.parkirGratis = e.target.checked; }));
+  $("#fHarga").addEventListener("change", (e) => ubah(() => { state.filter.hargaMaks = Number(e.target.value); }));
+  $("#fBuka").addEventListener("change", (e) => ubah(() => { state.filter.buka = e.target.value; }));
   $("#fRating").addEventListener("change", (e) => ubah(() => { state.filter.minRating = parseFloat(e.target.value); }));
   $("#fRadius").addEventListener("change", (e) => ubah(() => { state.filter.radiusKm = parseFloat(e.target.value); }));
   $("#fUrut").addEventListener("change", (e) => ubah(() => { state.urut = e.target.value; }));
 
-  const jumlahFilter = () => { const f = state.filter; return (f.wifi ? 1 : 0) + (f.wfa ? 1 : 0) + f.jenis.length + (f.minRating ? 1 : 0) + (f.radiusKm ? 1 : 0); };
+  const jumlahFilter = () => {
+    const f = state.filter;
+    return [f.wifi, f.wfa, f.parkir, f.parkirGratis, f.hargaMaks, f.buka, f.minRating, f.radiusKm].filter(Boolean).length + f.jenis.length;
+  };
   function hapusFilter() {
     ubah(() => { state.filter = FILTER_KOSONG(); });
-    $("#fWifi").checked = false; $("#fWfa").checked = false; $("#fRating").value = "0"; $("#fRadius").value = "0";
+    ["#fWifi", "#fWfa", "#fParkir", "#fParkirGratis"].forEach((x) => { $(x).checked = false; });
+    $("#fRating").value = "0"; $("#fRadius").value = "0"; $("#fHarga").value = "0"; $("#fBuka").value = "";
     document.querySelectorAll("#fJenis button").forEach((b) => b.setAttribute("aria-pressed", "false"));
   }
   $("#btnResetFilter").addEventListener("click", hapusFilter);
@@ -138,6 +160,11 @@
     const item = [];
     if (f.wifi) item.push(["WiFi", () => { f.wifi = false; $("#fWifi").checked = false; }]);
     if (f.wfa) item.push(["Bisa kerja (WFA)", () => { f.wfa = false; $("#fWfa").checked = false; }]);
+    if (f.parkir) item.push(["Ada parkir", () => { f.parkir = false; $("#fParkir").checked = false; }]);
+    if (f.parkirGratis) item.push(["Parkir gratis", () => { f.parkirGratis = false; $("#fParkirGratis").checked = false; }]);
+    if (f.hargaMaks) item.push([`Harga sampai ${rupiah(f.hargaMaks)}`, () => { f.hargaMaks = 0; $("#fHarga").value = "0"; }]);
+    if (f.buka) item.push([f.buka === "sekarang" ? `Buka sekarang (${jamTampil(jamKini())})` : `Buka pukul ${jamTampil(f.buka)}`,
+      () => { f.buka = ""; $("#fBuka").value = ""; }]);
     f.jenis.forEach((j) => item.push([`Menu ${jenisLabel(j)}`, () => {
       f.jenis = f.jenis.filter((x) => x !== j);
       const b = document.querySelector(`#fJenis button[data-j="${j}"]`); if (b) b.setAttribute("aria-pressed", "false");
@@ -340,7 +367,7 @@
       const c = M.cafe[h.id];
       const ikon = L.divIcon({ className: "", html: `<div class="pin${no <= 3 ? " top" : ""}" data-id="${h.id}">${no}</div>`, iconSize: [26, 26], iconAnchor: [13, 13] });
       const m = L.marker([c.lat, c.lng], { icon: ikon, title: `${no}. ${c.nama}`, keyboard: false }).addTo(lapisan);
-      m.bindPopup(`<b>${no}. ${c.nama.replace(/</g, "&lt;")}</b><br>★ ${angka(c.rating, 1)}${h.jarak != null ? ", " + fmtJarak(h.jarak) : ""}`);
+      m.bindPopup(`<b>${no}. ${c.nama.replace(/</g, "&lt;")}</b><br>★ ${teksRating(c)}${h.jarak != null ? ", " + fmtJarak(h.jarak) : ""}`);
       m.on("click", () => bukaBaris(h.id));
       pin.set(h.id, m); batas.push([c.lat, c.lng]);
     }
@@ -372,7 +399,8 @@
     renderLangkah();
 
     const cocok = idCocok(state.nilaiDipakai), tidak = idTidak(state.nilaiDipakai);
-    const r = M.rekomendasi({ tahap: state.tahap, kueri: state.kueri, cocok, tidak, filter: state.filter,
+    const filter = Object.assign({}, state.filter, { bukaPada: state.filter.buka === "sekarang" ? jamKini() : state.filter.buka || null });
+    const r = M.rekomendasi({ tahap: state.tahap, kueri: state.kueri, cocok, tidak, filter,
       lokasi: state.lokasi, urut: state.urut });
     konteks = { tahap: state.tahap, kueri: state.kueri, cocok, tetangga: r.tetangga };
 
@@ -417,7 +445,10 @@
       b.addEventListener("click", () => { $("#kueri").value = ""; cari(""); });
       aksi.append(b);
     } else {
-      li.append(el("p", null, "Tidak ada coffee shop yang memenuhi semua filter."));
+      const f = state.filter;
+      li.append(el("p", null, (f.hargaMaks || f.buka)
+        ? "Tidak ada coffee shop yang memenuhi semua filter. Harga dan jam buka hanya tercatat untuk sebagian coffee shop, jadi coba longgarkan filter itu."
+        : "Tidak ada coffee shop yang memenuhi semua filter."));
       if (jumlahFilter()) {
         const b = el("button", { type: "button", class: "tombol" }, `Hapus filter (${jumlahFilter()})`);
         b.addEventListener("click", hapusFilter); aksi.append(b);
@@ -481,8 +512,10 @@
     judul.addEventListener("click", () => toggle(li, h.id));
     const sub = li.querySelector(".sub");
     sub.append(c.jenis.length ? c.jenis.map(jenisLabel).join(", ") : "menu belum tercatat");
-    const fas = [c.wifi && "WiFi", c.wfa && "bisa kerja"].filter(Boolean);
+    const fas = [c.wifi && "WiFi", c.wfa && "bisa kerja", c.parkir_gratis === true ? "parkir gratis" : c.parkir === true && "parkir"].filter(Boolean);
     if (fas.length) { sub.append(". "); sub.append(el("span", { class: "fas" }, fas.join(", "))); }
+    const harga = teksHarga(c.range_harga);
+    if (harga) sub.append(`. ${harga}`);
     if (h.jarak != null) { sub.append(". "); sub.append(el("span", { class: "jarak" }, fmtJarak(h.jarak))); }
 
     li.querySelector(".alasan").textContent = alasan(h.id);
@@ -496,8 +529,8 @@
         grup.querySelectorAll(".btn-nilai").forEach((x) => x.setAttribute("aria-pressed", String(nilaiDi(h.id) === Number(x.dataset.v))));
       });
     });
-    li.querySelector(".bintang").textContent = angka(c.rating, 1);
-    li.querySelector(".ulasan").textContent = angka(c.ulasan) + " ulasan";
+    li.querySelector(".bintang").textContent = teksRating(c);
+    li.querySelector(".ulasan").textContent = c.ulasan ? angka(c.ulasan) + " ulasan" : "belum ada ulasan";
     return li;
   }
 
@@ -536,6 +569,14 @@
     info.append(el("p", null, c.alamat));
     if (state.lokasi) info.append(el("p", { class: "kecil" }, fmtJarak(M.jarakKm(state.lokasi.lat, state.lokasi.lng, c.lat, c.lng)) + " dari lokasimu."));
     blok("Alamat", info);
+
+    const tak = "tidak diketahui";
+    const dl = el("dl", { class: "info-cafe" });
+    const baris2 = (k, v) => { dl.append(el("dt", null, k), el("dd", { class: v === tak ? "tak-tahu" : null }, v)); };
+    baris2("Jam buka", teksJam(c) || tak);
+    baris2("Harga", teksHarga(c.range_harga) || tak);
+    baris2("Parkir", c.parkir_gratis === true ? "gratis" : c.parkir == null ? tak : !c.parkir ? "tidak ada" : c.parkir_gratis === false ? "ada, tidak gratis" : "ada");
+    blok("Info", dl);
 
     const mirip = M.mirip(id, 4);
     if (mirip.length) {

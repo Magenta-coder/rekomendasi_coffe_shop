@@ -20,7 +20,7 @@
   <main class="metode" id="metode">
     <div class="metode-kepala">
       <h1>Bagaimana hasilnya dihitung</h1>
-      <p>Halaman ini menjelaskan cara situs memilih dan mengurutkan coffee shop, serta cara kami mengujinya. Semua metode dan metrik berasal dari materi kuliah sistem rekomendasi dan temu kembali informasi. Angka di halaman ini adalah hasil pengujian sungguhan pada 287 coffee shop dan 14.721 ulasan Google Maps.</p>
+      <p>Halaman ini menjelaskan cara situs memilih dan mengurutkan coffee shop, serta cara kami mengujinya. Semua metode dan metrik berasal dari materi kuliah sistem rekomendasi dan temu kembali informasi. Angka di halaman ini adalah hasil pengujian sungguhan pada <span id="jmlCafe">287</span> coffee shop dan <span id="jmlUlasan">50.610</span> ulasan Google Maps.</p>
     </div>
 
     <nav class="daftar-isi" aria-label="Daftar isi">
@@ -57,9 +57,12 @@
       <p class="metode-ket">Dipakai di daftar <b>Sesuai seleramu</b>. Metodenya <b>TF-IDF + cosine similarity</b>, persis seperti langkah di materi Content-Based Filtering.</p>
       <dl class="kamus">
         <div><dt>Profil coffee shop</dt><dd>Semua ulasan sebuah coffee shop digabung, dibersihkan (huruf kecil, kata tidak baku dibakukan, kata umum seperti "yang" dibuang), lalu diubah menjadi daftar bobot kata.</dd></div>
-        <div><dt>TF-IDF</dt><dd>Bobot sebuah kata = seberapa sering kata itu muncul di ulasan coffee shop tersebut (TF) × seberapa jarang kata itu ada di coffee shop lain (IDF). Kata khas seperti "sawah" mendapat bobot besar. Kata yang ada di hampir semua coffee shop, seperti "kopi" dan "enak", dibuang karena tidak membedakan.<span class="contoh-hitung">Contoh nilai IDF: "sawah" 3,14 dan "view" 3,11 (jarang, jadi khas), sedangkan "tempat" hanya 1,23 (umum).</span></dd></div>
+        <div><dt>TF-IDF</dt><dd>Bobot sebuah kata = seberapa sering kata itu muncul di ulasan coffee shop tersebut (TF) × seberapa jarang kata itu ada di coffee shop lain (IDF). Kata khas seperti "sawah" mendapat bobot besar. Kata yang ada di hampir semua coffee shop, seperti "kopi" dan "enak", dibuang karena tidak membedakan.<span class="contoh-hitung">Contoh nilai IDF: "sawah" 2,93 dan "view" 2,62 (jarang, jadi khas), sedangkan "tempat" hanya 1,23 (umum).</span></dd></div>
         <div><dt>Profil seleramu</dt><dd>Kalimatmu diubah menjadi daftar bobot kata dengan cara yang sama.</dd></div>
-        <div><dt>Cosine similarity</dt><dd>Mengukur seberapa searah dua daftar bobot kata, dari 0 (tidak ada kata yang sama) sampai 1 (sama persis). Coffee shop dengan cosine terbesar ditaruh paling atas.<span class="contoh-hitung">Contoh: untuk "view sawah adem", Savasana mendapat 0,281, Dippo 0,229, dan Passion Coffee 0,228.</span></dd></div>
+        <div><dt>Cosine similarity</dt><dd>Mengukur seberapa searah dua daftar bobot kata, dari 0 (tidak ada kata yang sama) sampai 1 (sama persis). Coffee shop dengan cosine terbesar ditaruh paling atas.<span class="contoh-hitung">Contoh: untuk "view sawah adem", Savasana mendapat 0,381, Passion Coffee 0,330, dan Dippo 0,246.</span></dd></div>
+      </dl>
+      <dl class="kamus">
+        <div><dt>Filter</dt><dd>Fasilitas (WiFi, bisa kerja, parkir, parkir gratis), menu, harga, jam buka, rating, dan jarak dipakai untuk <i>menyaring</i> dulu, baru sisanya diurutkan dengan cosine. Filter tidak mengubah skor. Coffee shop yang datanya tidak diketahui tidak ikut lolos saat filter itu aktif. Filter ruang rapat tidak disediakan karena di data belum ada satu pun coffee shop yang tercatat punya ruang rapat.<span class="contoh-hitung">Contoh jam buka: coffee shop yang buka 16.00–03.00 dianggap buka pukul 01.00, karena jam tutupnya melewati tengah malam.</span></dd></div>
       </dl>
       <p class="kecil">Kenapa metode ini: (1) setiap coffee shop punya puluhan ulasan, jadi kontennya kaya; (2) tidak butuh riwayat, jadi langsung bisa dipakai pengunjung baru; (3) mudah dijelaskan, karena kita bisa menunjukkan kata yang membuat sebuah coffee shop cocok. Kata-kata itu yang muncul di bawah nama coffee shop.</p>
     </section>
@@ -79,11 +82,11 @@
       <dl class="kamus">
         <div data-cf="user"><dt>User-KNN (user-based)</dt><dd>
           <ol class="langkah-cf">
-            <li>Cari pengulas lain yang juga menyukai coffee shop yang kamu nilai Cocok. Kemiripan dihitung dengan cosine similarity, lalu diambil beberapa orang yang paling mirip (tetangga, <i>k</i> = <span id="nilaiK">20</span>).</li>
+            <li>Cari pengulas lain yang juga menyukai coffee shop yang kamu nilai Cocok. Kemiripan dihitung dengan cosine similarity. <span id="ketK">Semua orang yang punya kesamaan dipakai sebagai tetangga; yang lebih mirip berbobot lebih besar.</span></li>
             <li>Kumpulkan coffee shop lain yang disukai para tetangga itu.</li>
             <li>Coffee shop yang disukai paling banyak tetangga, terutama tetangga yang paling mirip, ditaruh paling atas.</li>
           </ol>
-          <span class="contoh-hitung">Contoh: dari 22 pengulas yang menyukai Savasana, 3 orang juga menyukai Cari Nagari, jadi Cari Nagari naik ke atas untuk pengunjung yang menilai Savasana Cocok.</span></dd></div>
+          <span class="contoh-hitung">Contoh: dari 144 pengulas yang menyukai Savasana, 30 orang juga menyukai Pas Podjok Coffee &amp; Eatery, jadi Pas Podjok naik ke atas untuk pengunjung yang menilai Savasana Cocok.</span></dd></div>
         <div data-cf="item"><dt>Item-KNN (item-based)</dt><dd>Dua coffee shop dianggap mirip kalau sering disukai oleh orang yang sama. Skor sebuah coffee shop = jumlah kemiripannya dengan semua coffee shop yang kamu nilai Cocok.</dd></div>
       </dl>
       <p class="kecil" id="ketCF">Disukai di sini berarti diberi rating 4 atau 5. Kalau dua coffee shop punya skor yang sama, yang lebih banyak disukai ditaruh di atas.</p>
@@ -93,6 +96,7 @@
       <h2 class="metode-sub">Cara menguji</h2>
       <div class="uji">
         <p><b>Tahap 1.</b> Kami memakai 8 kalimat uji, misalnya "wifi kencang", "teh tea", dan "dessert kue cake manis". Coffee shop yang <b>relevan</b> adalah yang tercatat punya WiFi, menjual teh, dan seterusnya. Saat diuji, profil coffee shop hanya dibuat dari ulasan, tidak dari catatan itu, jadi metode tidak bisa "mencontek".</p>
+        <p><b>Filter.</b> Untuk beberapa kebutuhan, misalnya "parkir gratis", "harga terjangkau", dan "buka tengah malam", filter dipasang dulu, lalu urutan di dalam hasil filter dinilai. Coffee shop yang relevan diambil dari catatan atribut, misalnya parkir gratis = ya, atau masih buka pukul 01.00.</p>
         <p><b>Tahap 3.</b> Kami memakai pengulas yang punya minimal 2 ulasan. Sebagian ulasan setiap orang disembunyikan; sisanya dianggap sebagai penilaiannya (rating 4 ke atas = Cocok, di bawah 4 = Tidak). Metode lalu diminta menebak coffee shop yang disembunyikan dan disukai orang itu. Diulang 5 kali dengan pembagian acak berbeda, lalu dirata-rata. Pengaturan seperti jumlah tetangga dipilih dari kelompok pengulas lain, supaya tidak "mencontek" data uji.</p>
         <p><b>Simulasi alur lengkap.</b> Untuk setiap kalimat uji: Tahap 1 menampilkan 10 coffee shop, "pengunjung" menilai yang relevan Cocok dan sisanya Tidak, lalu Tahap 3 membuat daftar baru. Daftar baru hanya dinilai pada coffee shop yang belum dinilai.</p>
       </div>
@@ -120,6 +124,9 @@
       <div id="isiHasil">
         <h3>Tahap 1: Content-Based (8 kalimat uji)</h3>
         <div class="gulir"><table id="tabelT1"></table></div>
+        <h3>Tahap 1 dengan filter</h3>
+        <div class="gulir"><table id="tabelFilter"></table></div>
+        <p class="kecil" id="ketFilter"></p>
         <h3>Tahap 3: Collaborative Filtering (rata-rata 5 kali pengujian)</h3>
         <div class="gulir"><table id="tabelT3"></table></div>
         <h3>Simulasi alur lengkap (Tahap 1 → 2 → 3)</h3>
@@ -143,7 +150,7 @@
       </nav>
     </div>
     <div class="kaki-bawah">
-      <p>Data dari ulasan publik Google Maps. Identitas pengulas tidak disimpan di situs ini.</p>
+      <p>Data dari ulasan publik Google Maps. Nama pengulas, nomor telepon, dan URL dihapus dari cuplikan ulasan.</p>
       <p>Peta © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">kontributor OpenStreetMap</a></p>
     </div>
   </footer>

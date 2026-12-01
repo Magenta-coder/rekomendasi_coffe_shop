@@ -53,11 +53,37 @@
       <div class="opsi" role="group" aria-labelledby="lblFasilitas">
         <label class="kotak"><input type="checkbox" id="fWifi"><span>WiFi</span></label>
         <label class="kotak"><input type="checkbox" id="fWfa"><span>Bisa kerja (WFA)</span></label>
+        <label class="kotak"><input type="checkbox" id="fParkir"><span>Ada parkir</span></label>
+        <label class="kotak"><input type="checkbox" id="fParkirGratis"><span>Parkir gratis</span></label>
       </div>
     </div>
     <div class="saring-grup">
       <span class="saring-judul" id="lblMenu">Menu</span>
       <div class="opsi" id="fJenis" role="group" aria-labelledby="lblMenu"></div>
+    </div>
+    <div class="saring-grup">
+      <label class="saring-judul" for="fHarga">Harga</label>
+      <select id="fHarga">
+        <option value="0">berapa pun</option>
+        <option value="25000">sampai Rp25.000</option>
+        <option value="50000">sampai Rp50.000</option>
+      </select>
+    </div>
+    <div class="saring-grup">
+      <label class="saring-judul" for="fBuka">Buka pada</label>
+      <select id="fBuka">
+        <option value="">jam berapa pun</option>
+        <option value="sekarang">sekarang</option>
+        <option value="08:00">08.00</option>
+        <option value="12:00">12.00</option>
+        <option value="17:00">17.00</option>
+        <option value="20:00">20.00</option>
+        <option value="22:00">22.00</option>
+        <option value="23:00">23.00</option>
+        <option value="00:00">00.00 (tengah malam)</option>
+        <option value="01:00">01.00</option>
+        <option value="03:00">03.00</option>
+      </select>
     </div>
     <div class="saring-grup">
       <label class="saring-judul" for="fRating">Rating</label>
@@ -92,6 +118,7 @@
       <button type="button" class="tautan" id="btnResetFilter" disabled>Hapus filter</button>
     </div>
     <p class="pesan-lokasi" id="pesanLokasi" aria-live="polite"></p>
+    <p class="ket-filter">Harga dan jam buka hanya diketahui untuk sebagian coffee shop. Coffee shop yang datanya tidak diketahui tidak ikut ditampilkan saat filter itu aktif.</p>
   </section>
 
   <main class="tata">
@@ -157,7 +184,7 @@
       </nav>
     </div>
     <div class="kaki-bawah">
-      <p>Data dari ulasan publik Google Maps. Identitas pengulas tidak disimpan di situs ini.</p>
+      <p>Data dari ulasan publik Google Maps. Nama pengulas, nomor telepon, dan URL dihapus dari cuplikan ulasan.</p>
       <p>Peta © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">kontributor OpenStreetMap</a></p>
     </div>
   </footer>

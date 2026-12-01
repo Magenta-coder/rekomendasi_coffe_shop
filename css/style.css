@@ -440,3 +440,13 @@ button:disabled, input:disabled { cursor: not-allowed; opacity: .5; }
 }
 .langkah-cf { margin: .2rem 0 .3rem; padding-left: 1.2rem; }
 .langkah-cf li { margin-bottom: .25rem; }
+
+/* atribut tambahan: jam, harga, parkir */
+.info-cafe { display: grid; grid-template-columns: auto 1fr; gap: .2rem .8rem; margin: 0; font-size: .9rem; }
+.info-cafe dt { color: var(--abu); }
+.info-cafe dd { margin: 0; }
+.info-cafe dd.tak-tahu { color: var(--abu); font-style: italic; }
+.ket-filter { flex-basis: 100%; margin: .2rem 0 0; font-size: .78rem; color: var(--abu); }
+.halaman-tombol button { white-space: nowrap; }
+.halaman-tombol button .lbl { display: inline; min-width: 0; height: auto; padding: 0; border: 0; background: none; }
+.halaman-tombol button.teks { display: inline-flex; align-items: center; justify-content: center; gap: .3rem; }

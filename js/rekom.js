@@ -14,6 +14,27 @@
     return 6371 * 2 * Math.asin(Math.sqrt(a));
   }
 
+  // ---------- filter eksplisit (sama dengan saringan_cafe di notebook) ----------
+  // Nilai yang tidak diketahui (null) tidak lolos filter yang aktif.
+  function keMenit(teks, boleh24) {
+    if (typeof teks !== "string") return null;
+    const m = /^(\d{1,2}):(\d{2})$/.exec(teks.trim());
+    if (!m) return null;
+    const jam = Number(m[1]), menit = Number(m[2]);
+    if (menit > 59) return null;
+    if (jam === 24 && menit === 0 && boleh24) return 1440;
+    return jam <= 23 ? jam * 60 + menit : null;
+  }
+
+  // true = buka, false = tutup, null = tidak diketahui
+  function statusBuka(c, menit) {
+    if (c.is_24jam === true) return true;
+    const buka = keMenit(c.jam_buka, false), tutup = keMenit(c.jam_tutup, true);
+    if (buka == null || tutup == null || buka === tutup) return null;
+    if (tutup > buka) return buka <= menit && menit < tutup;
+    return menit >= buka || menit < tutup;                 // lintas tengah malam
+  }
+
   function buatModel(data) {
     const meta = data.meta;
     const slang = data.teks.slang;
@@ -136,7 +157,9 @@
      */
     function rekomendasi(opsi) {
       const o = Object.assign({ tahap: "cb", kueri: "", cocok: [], tidak: [], filter: {}, lokasi: null, urut: "cocok" }, opsi);
-      const f = Object.assign({ wifi: false, wfa: false, jenis: [], minRating: 0, radiusKm: 0 }, o.filter);
+      const f = Object.assign({ wifi: false, wfa: false, parkir: false, parkirGratis: false, hargaMaks: 0, bukaPada: null,
+        jenis: [], minRating: 0, radiusKm: 0 }, o.filter);
+      const menitBuka = f.bukaPada ? keMenit(f.bukaPada, false) : null;
       let skor, kueriKosong = false, tg = [];
       const keluar = new Set(o.tidak);
       if (o.tahap === "cf" && o.cocok.length) {
@@ -160,7 +183,11 @@
         if (f.wifi && !c.wifi) continue;
         if (f.wfa && !c.wfa) continue;
         if (jenisSet.size && !c.jenis.some((j) => jenisSet.has(j))) continue;
-        if (f.minRating && c.rating < f.minRating) continue;
+        if (f.parkir && c.parkir !== true) continue;
+        if (f.parkirGratis && c.parkir_gratis !== true) continue;
+        if (f.hargaMaks && !(c.range_harga && c.range_harga.max <= f.hargaMaks)) continue;
+        if (menitBuka != null && statusBuka(c, menitBuka) !== true) continue;
+        if (f.minRating && !(c.rating != null && c.rating >= f.minRating)) continue;
         const jarak = o.lokasi ? jarakKm(o.lokasi.lat, o.lokasi.lng, c.lat, c.lng) : null;
         if (jarak != null && f.radiusKm && jarak > f.radiusKm) continue;
         hasil.push({ id: i, skor: skor[i], jarak });
@@ -180,11 +207,11 @@
       return cafe.filter((c) => c.nama.toLowerCase().includes(q)).slice(0, 8);
     }
 
-    return { cafe, meta, evaluasi: data.evaluasi, jenis: data.jenis, metodeCF, bersihkan, profilKalimat, skorCB, kataPenentu,
+    return { cafe, meta, evaluasi: data.evaluasi, jenis: data.jenis, metodeCF, keMenit, statusBuka, bersihkan, profilKalimat, skorCB, kataPenentu,
              tetangga, skorUser, skorItem, skorCF, alasanCF, rekomendasi, mirip, cari, jarakKm };
   }
 
-  const api = { buatModel, jarakKm };
+  const api = { buatModel, jarakKm, keMenit, statusBuka };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Rekom = api;
 })(typeof window !== "undefined" ? window : globalThis);
