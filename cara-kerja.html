@@ -90,6 +90,15 @@
         <div data-cf="item"><dt>Item-KNN (item-based)</dt><dd>Dua coffee shop dianggap mirip kalau sering disukai oleh orang yang sama. Skor sebuah coffee shop = jumlah kemiripannya dengan semua coffee shop yang kamu nilai Cocok.</dd></div>
       </dl>
       <p class="kecil" id="ketCF">Disukai di sini berarti diberi rating 4 atau 5. Kalau dua coffee shop punya skor yang sama, yang lebih banyak disukai ditaruh di atas.</p>
+      <div class="catatan-offline">
+        <h3>Diuji di notebook, tidak dipakai di situs</h3>
+        <p>Selain User-KNN dan Item-KNN, kami juga menguji dua metode berbasis graf. Pengulas dan coffee shop digambarkan sebagai titik yang terhubung kalau pengulas menyukai coffee shop itu.</p>
+        <dl class="kamus">
+          <div><dt>RWR (Random Walk with Restart)</dt><dd>Berjalan acak dari coffee shop yang kamu nilai Cocok, ke pengulas yang menyukainya, ke coffee shop lain, dan seterusnya, dengan peluang 70% kembali ke titik awal di setiap langkah. Coffee shop yang paling sering dikunjungi dianggap paling cocok. MAP 0,202.</dd></div>
+          <div><dt>2-hop Random Walk</dt><dd>Hanya berjalan tepat dua langkah: dari coffee shop Cocok ke pengulasnya, lalu ke coffee shop lain yang mereka sukai. MAP 0,202.</dd></div>
+        </dl>
+        <p>Hasil keduanya setara dengan User-KNN (MAP 0,201). Menurut sign test, RWR tidak berbeda nyata dengan User-KNN (p = 0,23). Karena tidak lebih baik, situs tetap memakai User-KNN yang lebih sederhana dan lebih mudah dijelaskan.</p>
+      </div>
     </section>
 
     <section id="menguji">
